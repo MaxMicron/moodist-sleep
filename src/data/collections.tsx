@@ -1,4 +1,5 @@
 import { GiEarbuds, GiLotusFlower } from 'react-icons/gi/index';
+import { MdHearing } from 'react-icons/md/index';
 import { BiGift } from 'react-icons/bi/index';
 import { sounds } from './sounds';
 import type { Categories } from './types';
@@ -56,6 +57,19 @@ export const collections: Categories = [
       'waves',
       'wind-in-trees',
       'light-rain',
+    ),
+  },
+  {
+    id: 'tinnitus',
+    title: 'Tinnitus',
+    icon: <MdHearing />,
+    sounds: select(
+      'white-noise',
+      'pink-noise',
+      'brown-noise',
+      'ceiling-fan',
+      'heavy-rain',
+      'waterfall',
     ),
   },
 ];

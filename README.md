@@ -101,4 +101,4 @@ Use **Background** below the homepage title to pick Midnight Cabin (default), Ky
 
 ### Themed categories
 
-Browse or search for **ASMR**, **Holiday** or **Meditation**. Each collection brings together six existing sounds. For example, try Paper and Cat Purring for ASMR, Campfire and Walk in Snow for Holiday, or Singing Bowl and River for Meditation. A sound shares one set of controls across all its categories.
+Browse or search for **ASMR**, **Holiday**, **Meditation** or **Tinnitus**. Each collection brings together six existing sounds. For example, try Paper and Cat Purring for ASMR, Campfire and Walk in Snow for Holiday, or Singing Bowl and River for Meditation. Tinnitus groups White Noise, Pink Noise, Brown Noise, Ceiling Fan, Heavy Rain and Waterfall. A sound shares one set of controls across all its categories.
