@@ -21,8 +21,10 @@ import { FADE_OUT } from '@/constants/events';
 import type { Sound } from '@/data/types';
 import { subscribe } from '@/lib/event';
 
+import { bindScene } from '@/lib/scene';
 import { Library } from './library';
 export function App() {
+  useEffect(bindScene, []);
   const categories = useMemo(() => sounds.categories, []);
 
   const favorites = useSoundStore(useShallow(state => state.getFavorites()));

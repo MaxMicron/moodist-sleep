@@ -94,3 +94,7 @@ Some sounds used in this project are sourced from third-party providers and **ar
 
 - Sounds licensed under the **Pixabay Content License**: [Pixabay Content License](https://pixabay.com/service/license-summary/)
 - Sounds licensed under **CC0**: [Creative Commons Zero License](https://creativecommons.org/publicdomain/zero/1.0/)
+
+### Backgrounds
+
+Use **Background** below the homepage title to pick Midnight Cabin (default), Kyoto Rain, Moonlit Ocean or the original artwork. Automatic follows selected sounds. Waves, seagulls, whales and underwater sounds take priority, followed by rain, thunder, droplets and temple sounds. Other mixes use the cabin. Each browser remembers its own choice, independently of shared speaker playback.

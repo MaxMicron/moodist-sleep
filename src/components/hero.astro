@@ -10,7 +10,7 @@ const count = soundCount();
 
 <div class="hero">
   <div aria-hidden="true" class="background">
-    <img alt="" src="/images/hero-background.webp" />
+    <img id="scene-image" alt="" data-scene="cabin" src="/images/scene-cabin.webp" />
   </div>
 
   <Container>
@@ -37,6 +37,16 @@ const count = soundCount();
         </span>
         <span class="label"><strong>{count}</strong> ambient sounds</span>
       </p>
+      <label class="scene">
+        <span>Background</span>
+        <select id="scene-picker" aria-label="Background">
+          <option value="cabin">Midnight Cabin</option>
+          <option value="kyoto">Kyoto Rain</option>
+          <option value="ocean">Moonlit Ocean</option>
+          <option value="auto">Automatic</option>
+          <option value="original">Original</option>
+        </select>
+      </label>
     </div>
   </Container>
 </div>
@@ -113,7 +123,7 @@ const count = soundCount();
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 148px 0 210px;
+      padding: 112px 0 170px;
     }
 
     & .logo-wrapper {
@@ -129,6 +139,32 @@ const count = soundCount();
         animation-iteration-count: infinite;
       }
     }
+
+    & .scene {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 0 12px;
+      border-radius: 24px;
+      border: 1px solid rgb(255 255 255 / 25%);
+      background: rgb(6 14 22 / 64%);
+      font-size: var(--font-xsm);
+      color: #cbd5df;
+    }
+
+    & .scene select {
+      color-scheme: dark;
+      color: white;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      border: 0;
+      min-height: 44px;
+    }
+
+    & .scene option { background: #101921; }
 
     & .title {
       font-family: var(--font-display);
@@ -203,10 +239,13 @@ const count = soundCount();
     .hero {
       & .background img {
         object-position: 56% center;
+        &[data-scene="cabin"] { object-position: 86% center; }
+        &[data-scene="kyoto"] { object-position: 12% center; }
+        &[data-scene="ocean"] { object-position: 94% center; }
       }
 
       & .wrapper {
-        padding: 112px 0 176px;
+        padding: 86px 0 144px;
       }
 
       & .title {
