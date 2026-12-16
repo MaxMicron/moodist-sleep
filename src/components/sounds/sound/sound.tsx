@@ -125,7 +125,7 @@ export const Sound = forwardRef<HTMLDivElement, SoundProps>(function Sound(
       <div className={styles.content}>
         <div className={styles.heading}>
           <Favorite id={id} label={label} />
-          <div className={styles.label} id={id}>
+          <div className={styles.label} id={functional ? id : undefined}>
             {label}
           </div>
         </div>

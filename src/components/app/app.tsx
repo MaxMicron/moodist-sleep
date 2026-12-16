@@ -1,3 +1,4 @@
+import { collections } from '@/data/collections';
 import { useMemo, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { BiSolidHeart } from 'react-icons/bi/index';
@@ -87,7 +88,7 @@ export function App() {
       });
     }
 
-    return [...favorites, ...categories];
+    return [...favorites, ...categories, ...collections];
   }, [favoriteSounds, categories]);
 
   return (

@@ -98,3 +98,7 @@ Some sounds used in this project are sourced from third-party providers and **ar
 ### Backgrounds
 
 Use **Background** below the homepage title to pick Midnight Cabin (default), Kyoto Rain, Moonlit Ocean or the original artwork. Automatic follows selected sounds. Waves, seagulls, whales and underwater sounds take priority, followed by rain, thunder, droplets and temple sounds. Other mixes use the cabin. Each browser remembers its own choice, independently of shared speaker playback.
+
+### Themed categories
+
+Browse or search for **ASMR**, **Holiday** or **Meditation**. Each collection brings together six existing sounds. For example, try Paper and Cat Purring for ASMR, Campfire and Walk in Snow for Holiday, or Singing Bowl and River for Meditation. A sound shares one set of controls across all its categories.
