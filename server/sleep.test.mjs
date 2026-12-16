@@ -250,13 +250,18 @@ if (action === 'discover') {
     const s = await shared();
     return s?.status === 'playing' ? s : null;
   });
+  const noises = ['white', 'pink', 'brown'].map(color => ({
+    path: 'sounds/noise/' + color + '-noise.wav',
+    volume: 0.2,
+    swell: false,
+  }));
   const edit = (origin = base) =>
     fetch(url, {
       method: 'PATCH',
       headers: { Origin: origin, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         revision: 0,
-        layers: layers.slice(1),
+        layers: noises,
         master: 0.4,
       }),
     });
@@ -265,7 +270,7 @@ if (action === 'discover') {
   assert.equal((await edit()).status, 409);
   const after = await shared();
   assert.equal(after.endsAt, before.endsAt);
-  assert.deepEqual(after.layers, layers.slice(1));
+  assert.deepEqual(after.layers, noises);
   assert.equal(after.master, 0.4);
   await delay(350);
   assert.equal((await streamReader.read()).done, false);

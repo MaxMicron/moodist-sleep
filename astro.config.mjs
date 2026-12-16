@@ -4,6 +4,27 @@ import react from '@astrojs/react';
 import AstroPWA from '@vite-pwa/astro';
 
 export default defineConfig({
+  // Use the tree-shakable icon modules instead of bundling whole CommonJS sets.
+  vite: {
+    plugins: [
+      {
+        name: 'moodist-client-icons',
+        enforce: 'pre',
+        transform(code, id, options) {
+          if (
+            options?.ssr ||
+            !id.endsWith('.tsx') ||
+            !code.includes('react-icons/')
+          )
+            return;
+          return code.replace(
+            /(['"]react-icons\/\w+\/index)(['"])/g,
+            '$1.esm.js$2',
+          );
+        },
+      },
+    ],
+  },
   fonts: [
     {
       cssVariable: '--font-inter',
@@ -54,6 +75,18 @@ export default defineConfig({
       registerType: 'prompt',
       workbox: {
         globPatterns: ['**/*'],
+        globIgnores: ['sounds/**', '**/node_modules/**'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/sounds\/.*\.(mp3|wav)$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'moodist-sounds-v1',
+              rangeRequests: true,
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
         maximumFileSizeToCacheInBytes: Number.MAX_SAFE_INTEGER,
         navigateFallback: '/',
       },

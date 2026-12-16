@@ -16,7 +16,13 @@ export async function listSoundFiles(publicRoot) {
           withFileTypes: true,
         });
         return entries
-          .filter(entry => entry.isFile() && entry.name.endsWith('.mp3'))
+          .filter(
+            entry =>
+              entry.isFile() &&
+              (entry.name.endsWith('.mp3') ||
+                (name === 'noise' &&
+                  /^(white|pink|brown)-noise\.wav$/.test(entry.name))),
+          )
           .map(entry => [
             `sounds/${name}/${entry.name}`,
             join(root, name, entry.name),

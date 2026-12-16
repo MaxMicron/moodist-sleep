@@ -132,7 +132,12 @@ function queue() {
     mix.master !== current.master ||
     JSON.stringify(mix.layers) !== JSON.stringify(current.layers);
   clearTimeout(timer);
-  if (pending) timer = setTimeout(flush, 300);
+  if (pending) {
+    const selectionChanged =
+      mix.layers.length !== current.layers.length ||
+      mix.layers.some((layer, i) => layer.path !== current.layers[i]?.path);
+    timer = setTimeout(flush, selectionChanged ? 100 : 300);
+  }
 }
 
 export function monitorSessions() {

@@ -27,6 +27,9 @@
 
 	handle {
 		root * /var/www/html
+		encode zstd gzip
+		header /_astro/* Cache-Control "public, max-age=31536000, immutable"
+		header /sounds/* Cache-Control "public, max-age=604800"
 		try_files {path} /index.html
 		file_server
 	}
