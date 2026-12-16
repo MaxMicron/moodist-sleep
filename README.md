@@ -29,7 +29,9 @@
 
 From the main sound mixer, use **Send to speaker** beside Play/Pause. Pick one or more discovered speakers. Give a selection a group name to save it in that browser. A group built in Moodist sends the same mix to multiple outputs, and separate speakers can start at slightly different times. Choose a native speaker group as a single output for synchronized playback when your speaker system supports it.
 
-The speaker popup includes the playback time and fade length. The timer begins when the rendered mix starts playing. You can close Moodist once you see that the mix is preparing. For Sonos and Google Cast, the server can mix your layers and stream the resulting MP3 as it plays, including the fade. AirPlay and devices that do not accept the live stream use a temporary audio file. Choose a Sonos or Google Cast speaker to set its volume before sending a mix, or reopen **Speaker volume** while it plays. Separate radio, lo-fi, and tone tools have their own playback. For the browser timer, use **Menu → Sleep Timer**.
+The speaker popup includes the playback time and fade length. The timer begins when the rendered mix starts playing. You can close Moodist once you see that the mix is preparing. For Sonos and Google Cast, the server can mix your layers and stream the resulting MP3 as it plays, including the fade. AirPlay and devices that do not accept the live stream use a temporary audio file. Choose a Sonos or Google Cast speaker to set its volume before sending a mix, or reopen **Speakers** while it plays. Separate radio, lo-fi, and tone tools have their own playback. For the browser timer, use **Menu → Sleep Timer**.
+
+Any device with access to this server can control active speaker sessions. Keep it on a trusted LAN. Open Moodist to load the playing mix, edit sounds or use **Stop**. Choose among simultaneous sessions in **Speakers**. Live edits restart the sound loops on the existing stream and preserve the fade deadline. Speaker buffering can delay changes. For rendered files, stop and resend. Sessions survive browser closure but end when the container restarts.
 
 ## Self-host on Unraid or another Linux Docker host
 

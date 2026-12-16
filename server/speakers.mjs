@@ -43,7 +43,8 @@ export function speakerAvailable(speaker) {
   return Boolean(speaker && (speaker.via === 'airplay' || audioBase));
 }
 
-function startAirPlay(speaker, file, duration) {
+const players = new Map();
+function startAirPlay(speaker, file, duration, id) {
   return new Promise(resolve => {
     const player = spawn(
       'python3',
@@ -53,6 +54,9 @@ function startAirPlay(speaker, file, duration) {
         timeout: (duration + 35) * 1000,
       },
     );
+    const key = id + speaker.id;
+    players.set(key, player);
+    player.once('close', () => players.delete(key));
     const lines = createInterface({ input: player.stdout });
     const connectDeadline = setTimeout(() => {
       player.kill();
@@ -94,7 +98,7 @@ export async function playSpeakers(speakers, id, file, duration, live = false) {
       })
     : [];
   const streams = airPlay.map(async speaker =>
-    (await startAirPlay(speaker, file, duration)) ? [] : [speaker.id],
+    (await startAirPlay(speaker, file, duration, id)) ? [] : [speaker.id],
   );
   const failed = (await Promise.all([network, ...streams])).flat();
   return speakers.filter(speaker => failed.includes(speaker.id));
@@ -110,4 +114,10 @@ export function speakerVolumes(speakers) {
 
 export function setSpeakerVolume(speaker, level) {
   return helper(['volume', JSON.stringify(speaker), String(level)]);
+}
+
+export async function stopSpeakers(speakers, id) {
+  for (const speaker of speakers) players.get(id + speaker.id)?.kill();
+  const native = speakers.filter(canSetVolume);
+  return native.length ? helper(['stop', JSON.stringify(native), id]) : [];
 }

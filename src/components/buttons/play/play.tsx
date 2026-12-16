@@ -6,9 +6,11 @@ import { useSoundStore } from '@/stores/sound';
 import { useSnackbar } from '@/contexts/snackbar';
 import { cn } from '@/helpers/styles';
 
+import { useRemote, stopRemote } from '@/lib/shared-session';
 import styles from './play.module.css';
 
 export function PlayButton() {
+  const { current, stopping } = useRemote();
   const isPlaying = useSoundStore(state => state.isPlaying);
   const pause = useSoundStore(state => state.pause);
   const toggle = useSoundStore(state => state.togglePlay);
@@ -19,11 +21,15 @@ export function PlayButton() {
 
   const handleToggle = useCallback(() => {
     if (locked) return;
+    if (current) {
+      void stopRemote();
+      return;
+    }
 
     if (noSelected) return showSnackbar('Please first select a sound to play.');
 
     toggle();
-  }, [showSnackbar, toggle, noSelected, locked]);
+  }, [showSnackbar, toggle, noSelected, locked, current]);
 
   useEffect(() => {
     if (isPlaying && noSelected) pause();
@@ -45,7 +51,13 @@ export function PlayButton() {
       className={cn(styles.playButton, noSelected && styles.disabled)}
       onClick={handleToggle}
     >
-      {isPlaying ? (
+      {current ? (
+        stopping ? (
+          'Stopping…'
+        ) : (
+          'Stop'
+        )
+      ) : isPlaying ? (
         <>
           <span aria-hidden="true">
             <BiPause />

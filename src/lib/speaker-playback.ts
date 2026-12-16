@@ -44,7 +44,6 @@ export async function speakerRequest<T>(
   return result as T;
 }
 
-export const speakerSessionKey = 'moodist-current-speaker-session';
 export const speakerSessionEvent = 'moodist-speaker-session-started';
 
 export async function sendMix(
@@ -52,6 +51,19 @@ export async function sendMix(
   countdown: number,
   fade: number,
 ) {
+  const { layers, master } = currentMix();
+  const session = await speakerRequest<SpeakerSession>('/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ speakers, countdown, fade, layers, master }),
+  });
+  window.dispatchEvent(
+    new CustomEvent(speakerSessionEvent, { detail: session }),
+  );
+  return session;
+}
+
+export function currentMix() {
   const mixer = useSoundStore.getState();
   const { globalVolume } = useSettingsStore.getState();
   const layers = sounds.categories.flatMap(category =>
@@ -61,24 +73,19 @@ export async function sendMix(
       return [
         {
           path: sound.src.slice(sound.src.indexOf('/sounds/') + 1),
-          volume: layer.volume * globalVolume,
+          volume: layer.volume,
           swell: layer.isOscillating,
         },
       ];
     }),
   );
-  const session = await speakerRequest<SpeakerSession>('/sessions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ speakers, countdown, fade, layers }),
-  });
-  try {
-    localStorage.setItem(speakerSessionKey, session.id);
-  } catch {
-    // The active tab can still track the session without storage.
-  }
-  window.dispatchEvent(
-    new CustomEvent(speakerSessionEvent, { detail: session }),
-  );
-  return session;
+  return { layers, master: globalVolume };
 }
+export type SharedSession = SpeakerSession &
+  ReturnType<typeof currentMix> & {
+    revision: number;
+    names: string[];
+    speakers: string[];
+    countdown: number;
+    fade: number;
+  };

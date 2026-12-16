@@ -8,16 +8,16 @@ import {
   ModalHeader,
   ModalTitle,
 } from '@/components/modal';
-import {
-  sendMix,
-  speakerRequest,
-  speakerSessionEvent,
-  speakerSessionKey,
-  SpeakerRequestError,
-} from '@/lib/speaker-playback';
-import type { Speaker, SpeakerSession } from '@/lib/speaker-playback';
+import { sendMix, speakerRequest } from '@/lib/speaker-playback';
+import type { Speaker } from '@/lib/speaker-playback';
 import { useSoundStore } from '@/stores/sound';
 
+import {
+  follow,
+  monitorSessions,
+  useRemote,
+  stopRemote,
+} from '@/lib/shared-session';
 import styles from './speakers.module.css';
 import { SpeakerVolumes } from './volume';
 
@@ -45,7 +45,15 @@ export function SpeakerButton() {
   const [minutes, setMinutes] = useState('30');
   const [fade, setFade] = useState('60');
   const [sending, setSending] = useState(false);
-  const [session, setSession] = useState<SpeakerSession | null>(null);
+  const { current: session, list, message, stopping } = useRemote();
+  useEffect(monitorSessions, []);
+  useEffect(() => {
+    if (session) {
+      setSelected(session.speakers);
+      setMinutes(String(session.countdown / 60));
+      setFade(String(session.fade));
+    }
+  }, [session?.id]);
   const [error, setError] = useState('');
   const [discoverError, setDiscoverError] = useState('');
   const noSelected = useSoundStore(state => state.noSelected());
@@ -91,68 +99,6 @@ export function SpeakerButton() {
       });
     return () => controller.abort();
   }, [open, refresh]);
-
-  useEffect(() => {
-    const onSession = (event: Event) =>
-      setSession((event as CustomEvent<SpeakerSession>).detail);
-    window.addEventListener(speakerSessionEvent, onSession);
-    const controller = new AbortController();
-    if (open && !session) {
-      try {
-        const id = localStorage.getItem(speakerSessionKey);
-        if (id && /^[a-f0-9-]{36}$/.test(id)) {
-          speakerRequest<SpeakerSession>(`/sessions/${id}`, {
-            signal: controller.signal,
-          })
-            .then(restored => {
-              if (!controller.signal.aborted)
-                setSession(current => current ?? restored);
-            })
-            .catch(() => {});
-        }
-      } catch {
-        // Playback remains available when the browser blocks storage.
-      }
-    }
-    return () => {
-      controller.abort();
-      window.removeEventListener(speakerSessionEvent, onSession);
-    };
-  }, [open, session]);
-
-  useEffect(() => {
-    if (
-      session?.status !== 'preparing' &&
-      !(open && session?.status === 'playing')
-    )
-      return;
-    const controller = new AbortController();
-    const timer = setTimeout(
-      async () => {
-        try {
-          const updated = await speakerRequest<SpeakerSession>(
-            `/sessions/${session.id}`,
-            {
-              signal: controller.signal,
-            },
-          );
-          if (!controller.signal.aborted) setSession(updated);
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          if (error instanceof SpeakerRequestError && error.status === 404) {
-            setSession({ ...session, status: 'failed', error: error.message });
-          } else {
-            setSession({ ...session });
-          }
-        }
-      },
-      session.status === 'preparing' ? 900 : 5000,
-    );
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [session, open]);
 
   function updateGroupList(updated: Group[]) {
     setGroups(updated);
@@ -201,13 +147,9 @@ export function SpeakerButton() {
     setSending(true);
     setError('');
     try {
-      const started = await sendMix(
-        selected,
-        Number(minutes) * 60,
-        Number(fade),
-      );
+      await sendMix(selected, Number(minutes) * 60, Number(fade));
       useSoundStore.getState().pause();
-      setSession(started);
+      setOpen(false);
     } catch (error) {
       setError(
         error instanceof Error ? error.message : 'Could not send this mix.',
@@ -224,7 +166,7 @@ export function SpeakerButton() {
         className={styles.trigger}
         onClick={() => setOpen(true)}
       >
-        {session?.status === 'playing' ? 'Speaker volume' : 'Send to speaker'}
+        {message ? 'Check speaker' : session ? 'Speakers' : 'Send to speaker'}
       </button>
       <Modal show={open} onClose={() => setOpen(false)}>
         <ModalHeader>
@@ -235,6 +177,35 @@ export function SpeakerButton() {
             </ModalDescription>
           </div>
         </ModalHeader>
+        <div className={styles.form}>
+          {message && <p role="alert">{message}</p>}
+          {list.length > 1 &&
+            list.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={item.id === session?.id}
+                onClick={() => follow(item)}
+              >
+                Control {item.names.join(', ')}
+              </button>
+            ))}
+          {session && (
+            <>
+              <div className={styles.row}>
+                <strong>{session.names.join(', ')}</strong>
+                <button type="button" disabled={stopping} onClick={stopRemote}>
+                  Stop playback
+                </button>
+              </div>
+              <p>
+                {session.mode === 'file'
+                  ? 'Stop and resend to change this file mix.'
+                  : 'Close this window to edit the shared mix. Changes go to the speakers automatically.'}
+              </p>
+            </>
+          )}
+        </div>
         {open && volumeEndpoint && (
           <SpeakerVolumes key={volumeEndpoint} endpoint={volumeEndpoint} />
         )}
@@ -393,7 +364,13 @@ export function SpeakerButton() {
             <ModalButton
               type="submit"
               variant="primary"
-              disabled={busy || noSelected || !selected.length || offline > 0}
+              disabled={
+                busy ||
+                selected.some(id => session?.speakers.includes(id)) ||
+                noSelected ||
+                !selected.length ||
+                offline > 0
+              }
             >
               {busy ? 'Preparing…' : 'Send mix'}
             </ModalButton>

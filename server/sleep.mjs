@@ -12,6 +12,7 @@ import {
   setSpeakerVolume,
   speakerAvailable,
   speakerVolumes,
+  stopSpeakers,
 } from './speakers.mjs';
 
 const audioRoot = resolve(process.env.MOODIST_AUDIO_DIR || '/audio');
@@ -58,7 +59,7 @@ async function readJson(request) {
   return JSON.parse(body);
 }
 
-function sessionOptions(input) {
+function sessionOptions(input, editing = false) {
   const ids = input?.speakers ?? [input?.speaker];
   if (
     !Array.isArray(ids) ||
@@ -86,6 +87,9 @@ function sessionOptions(input) {
   ) {
     throw new Error('Select at least one ambient sound');
   }
+  const master = input.master ?? 1;
+  if (!Number.isFinite(master) || master < 0 || master > 1)
+    throw new Error('Invalid master level');
   const seen = new Set();
   const layers = input.layers.map(layer => {
     const file = layer && sounds.get(layer.path);
@@ -100,11 +104,18 @@ function sessionOptions(input) {
       throw new Error('Invalid sound layer');
     }
     seen.add(file);
-    return { file, volume: layer.volume, swell: layer.swell };
+    return { file, path: layer.path, volume: layer.volume, swell: layer.swell };
   });
-  if (!layers.some(layer => layer.volume > 0))
+  if (!editing && !layers.some(layer => layer.volume * master > 0))
     throw new Error('Raise the mix volume');
-  return { countdown, fade, layers, ids: [...new Set(ids)] };
+  return {
+    countdown,
+    fade,
+    master,
+    ids: [...new Set(ids)],
+    mix: layers.map(({ path, volume, swell }) => ({ path, volume, swell })),
+    layers: layers.map(layer => ({ ...layer, volume: layer.volume * master })),
+  };
 }
 
 async function startSession(job, speakers, options) {
@@ -119,6 +130,7 @@ async function startSession(job, speakers, options) {
       streams.set(job.id, stream);
       attemptedPlayback = true;
       failed = await playSpeakers(speakers, job.id, output, duration, true);
+      if (job.cancelled) return;
       if (
         failed.length < speakers.length &&
         (await Promise.race([
@@ -134,12 +146,15 @@ async function startSession(job, speakers, options) {
       }
     }
     if (failed.length === speakers.length) {
+      if (job.cancelled) return;
       job.mode = 'file';
       await renderMix({ ...options, output: temporary });
+      if (job.cancelled) return;
       await rename(temporary, output);
       attemptedPlayback = true;
       failed = await playSpeakers(speakers, job.id, output, duration);
     }
+    if (job.cancelled) return;
     if (failed.length === speakers.length) {
       throw new Error(
         `Playback failed on ${failed.map(speaker => speaker.name).join(', ')}`,
@@ -156,12 +171,15 @@ async function startSession(job, speakers, options) {
     job.fadeAt = Date.now() + options.countdown * 1000;
     job.endsAt = job.fadeAt + options.fade * 1000;
   } catch (error) {
+    if (job.cancelled) return;
     job.status = 'failed';
     job.error = attemptedPlayback
       ? 'Could not start the selected speakers. Check that they are online and can reach Moodist.'
       : 'Could not render this mix. Check the Moodist server log.';
     console.error(error.message);
   } finally {
+    if (job.cancelled && attemptedPlayback)
+      await stopSpeakers(speakers, job.id).catch(console.warn);
     await rm(temporary, { force: true });
     const retain =
       Math.max(0, (job.endsAt ?? Date.now()) - Date.now()) + 10 * 60_000;
@@ -281,6 +299,10 @@ const server = createServer(async (request, response) => {
     );
     return;
   }
+  if (method === 'GET' && path === '/api/sleep/sessions') {
+    reply(response, 200, { sessions: [...jobs.values()].filter(active) });
+    return;
+  }
   if (method === 'POST' && path === '/api/sleep/sessions') {
     if (!sameOrigin(request)) {
       reply(response, 403, {
@@ -318,6 +340,12 @@ const server = createServer(async (request, response) => {
     }
     const job = {
       id: randomUUID(),
+      names: speakers.map(s => s.name),
+      revision: 0,
+      layers: options.mix,
+      master: options.master,
+      countdown: options.countdown,
+      fade: options.fade,
       speakers: options.ids,
       status: 'preparing',
     };
@@ -340,6 +368,57 @@ const server = createServer(async (request, response) => {
     }
     await volumeControl(request, response, targets.get(job.id));
     return;
+  }
+  if (job && !match[2] && (method === 'DELETE' || method === 'PATCH')) {
+    if (!sameOrigin(request))
+      return reply(response, 403, { error: 'Open Moodist directly.' });
+    if (!active(job))
+      return reply(response, 409, { error: 'This session has ended.' });
+    if (method === 'DELETE') {
+      job.cancelled = true;
+      job.status = 'finished';
+      streams.get(job.id)?.stop();
+      streams.delete(job.id);
+      const failed = await stopSpeakers(targets.get(job.id), job.id).catch(
+        () => job.speakers,
+      );
+      return reply(response, 200, {
+        ...job,
+        warning: failed.length
+          ? 'Check the speaker. Stop could not be confirmed.'
+          : undefined,
+      });
+    }
+    try {
+      const input = await readJson(request);
+      if (input.revision !== job.revision || job.status !== 'playing')
+        return reply(response, 409, {
+          error: 'Session changed. Refreshing mix…',
+        });
+      const countdown = (job.fadeAt - Date.now()) / 1000;
+      if (countdown <= 0)
+        return reply(response, 409, { error: 'The mix is fading out.' });
+      const options = sessionOptions(
+        {
+          speakers: job.speakers,
+          countdown: job.countdown,
+          fade: job.fade,
+          layers: input.layers,
+          master: input.master,
+        },
+        true,
+      );
+      if (!streams.get(job.id)?.update({ ...options, countdown }))
+        return reply(response, 409, {
+          error: 'Stop and resend this file mix to change sounds.',
+        });
+      job.layers = options.mix;
+      job.master = options.master;
+      job.revision++;
+      return reply(response, 200, job);
+    } catch (error) {
+      return reply(response, 400, { error: error.message });
+    }
   }
   if (method === 'GET' && job) {
     reply(response, 200, {

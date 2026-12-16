@@ -231,4 +231,57 @@ if (action === 'discover') {
   ]);
   assert.ok(Math.abs(Number(probe.stdout) - 4) < 0.12);
   assert.equal((await fetch(route)).status, 410);
+
+  await until(
+    async () => (await (await fetch(sessionPath)).json()).status === 'finished',
+  );
+  const other = await (await start(players[2].id, layers)).json();
+  assert.ok(other.id, JSON.stringify(other));
+  const url = base + '/api/sleep/sessions/' + other.id;
+  const streamReader = (
+    await fetch(base + '/api/sleep/live/' + other.id + '.mp3')
+  ).body.getReader();
+  await streamReader.read();
+  const shared = async () =>
+    (await (await fetch(base + '/api/sleep/sessions')).json()).sessions.find(
+      item => item.id === other.id,
+    );
+  const before = await until(async () => {
+    const s = await shared();
+    return s?.status === 'playing' ? s : null;
+  });
+  const edit = (origin = base) =>
+    fetch(url, {
+      method: 'PATCH',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        revision: 0,
+        layers: layers.slice(1),
+        master: 0.4,
+      }),
+    });
+  assert.equal((await edit('https://other.invalid')).status, 403);
+  assert.equal((await edit()).status, 200);
+  assert.equal((await edit()).status, 409);
+  const after = await shared();
+  assert.equal(after.endsAt, before.endsAt);
+  assert.deepEqual(after.layers, layers.slice(1));
+  assert.equal(after.master, 0.4);
+  await delay(350);
+  assert.equal((await streamReader.read()).done, false);
+  assert.equal(
+    (
+      await fetch(url, {
+        method: 'DELETE',
+        headers: { Origin: 'https://other.invalid' },
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await fetch(url, { method: 'DELETE' })).status, 200);
+  assert.equal(await shared(), undefined);
+  assert.equal(
+    (await fetch(base + '/api/sleep/live/' + other.id + '.mp3')).status,
+    410,
+  );
 });

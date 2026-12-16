@@ -151,6 +151,34 @@ def volumes(devices):
         return [entry for entry in pool.map(get, devices) if entry is not None]
 
 
+def stop(devices, session):
+    def dispatch(device):
+        try:
+            # A room may have moved on to another source.
+            marker = session + ".mp3"
+            if device["via"] == "sonos":
+                speaker = soco.SoCo(device["host"]).group.coordinator
+                media = speaker.avTransport.GetMediaInfo([("InstanceID", 0)])
+                if marker in (media.get("CurrentURI") or ""):
+                    speaker.stop()
+            else:
+                cast = open_cast(device)
+                try:
+                    controller = cast.media_controller
+                    controller.block_until_active(timeout=5)
+                    if marker in (controller.status.content_id or ""):
+                        controller.stop()
+                        time.sleep(0.3)
+                finally:
+                    cast.disconnect()
+        except Exception as error:
+            print(f"Stop failed: {error}", file=sys.stderr)
+            return device["id"]
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        return [item for item in pool.map(dispatch, devices) if item]
+
+
 def play(devices, url, live):
     sonos_rooms = set()
     lock = Lock()
@@ -211,6 +239,8 @@ async def stream_airplay(device, file):
 if __name__ == "__main__":
     if sys.argv[1] == "discover":
         print(json.dumps(discover()))
+    elif sys.argv[1] == "stop":
+        print(json.dumps(stop(json.loads(sys.argv[2]), sys.argv[3])))
     elif sys.argv[1] == "play":
         print(json.dumps(play(json.loads(sys.argv[2]), sys.argv[3], sys.argv[4] == "live")))
     elif sys.argv[1] == "volumes":

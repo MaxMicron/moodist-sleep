@@ -72,7 +72,16 @@ function mixCommand({ layers, countdown, fade }, output, live = false) {
     'mp3',
   );
   if (live)
-    args.push('-write_xing', '0', '-id3v2_version', '0', '-flush_packets', '1');
+    args.push(
+      '-reservoir',
+      '0',
+      '-write_xing',
+      '0',
+      '-id3v2_version',
+      '0',
+      '-flush_packets',
+      '1',
+    );
   return [...args, output];
 }
 
@@ -118,39 +127,50 @@ export function createLiveMix(options) {
     listeners.add(response);
     response.once('close', () => listeners.delete(response));
     for (const chunk of history) response.write(chunk);
-    if (!encoder) {
-      encoder = spawn('ffmpeg', mixCommand(options, 'pipe:1', true), {
-        stdio: ['ignore', 'pipe', 'inherit'],
-        timeout: (options.countdown + options.fade + 30) * 1000,
-      });
-      encoder.stdout.on('data', chunk => {
-        if (closed) return;
-        if (!started) {
-          started = true;
-          markStarted(true);
-        }
-        history.push(chunk);
-        buffered += chunk.length;
-        while (buffered > maxBuffer && history.length > 1) {
-          buffered -= history.shift().length;
-        }
-        for (const listener of listeners) {
-          if (listener.writableLength > maxBuffer) listener.destroy();
-          else listener.write(chunk);
-        }
-      });
-      encoder.once('close', finish);
-      encoder.once('error', error => {
-        console.error('Live mix failed:', error.message);
-        finish();
-      });
-    }
+    if (!encoder) encode(options);
     return true;
+  }
+
+  function encode(options) {
+    encoder = spawn('ffmpeg', mixCommand(options, 'pipe:1', true), {
+      stdio: ['ignore', 'pipe', 'inherit'],
+      timeout: (options.countdown + options.fade + 30) * 1000,
+    });
+    const current = encoder;
+    encoder.stdout.on('data', chunk => {
+      if (closed || current !== encoder) return;
+      if (!started) {
+        started = true;
+        markStarted(true);
+      }
+      history.push(chunk);
+      buffered += chunk.length;
+      while (buffered > maxBuffer && history.length > 1) {
+        buffered -= history.shift().length;
+      }
+      for (const listener of listeners) {
+        if (listener.writableLength > maxBuffer) listener.destroy();
+        else listener.write(chunk);
+      }
+    });
+    encoder.once('close', () => current === encoder && finish());
+    encoder.once('error', error => {
+      console.error('Live mix failed:', error.message);
+      if (current === encoder) finish();
+    });
   }
 
   return {
     add,
     firstAudio,
+    update(next) {
+      if (closed || !started) return false;
+      encoder.kill();
+      history.length = 0;
+      buffered = 0;
+      encode(next);
+      return true;
+    },
     stop() {
       encoder?.kill();
       finish();
