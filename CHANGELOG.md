@@ -8,6 +8,8 @@ Mark Seaton maintains this fork of [Moodist by MAZE](https://github.com/remvze/m
 
 ### Playback and mixing
 
+- Prepare the Unraid Community Apps beta template and a tagged container publishing workflow.
+- Round live encoder timeouts to whole milliseconds to avoid intermittent failures when editing a playing mix.
 - Run the web app, mixer, timer and speaker discovery in one Docker container. Sonos and Google Cast support live mixing and volume control. Compatible AirPlay receivers use rendered audio.
 - Start a timed mix with a fade, close the browser and control playback from another device on the same network. Live edits preserve the timer deadline.
 - Save speaker groups with Left, Right or Both assigned per speaker. Pan each sound with the dial, Shift or Random while controlling Swell separately.

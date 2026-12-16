@@ -1,37 +1,69 @@
-name: Build and push main image
-
+name: Moodist Sleep container
 on:
+  workflow_dispatch:
   push:
-    tags:
-      - '*'
+    branches: [main]
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
-  push-store-image:
+  check:
+    env:
+      IMAGE: ghcr.io/maxmicron/moodist-sleep
     runs-on: ubuntu-latest
-
     steps:
-      - name: 'Checkout GitHub Action'
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 templates/check.py
+      - run: docker build -t moodist-check .
+      - name: Test mixer, library and simulated speakers
+        run: |
+          docker run --rm --network none -v "$PWD:/tests:ro" -w /tests \
+            -e MOODIST_PUBLIC_DIR=/tests/public moodist-check \
+            node --test server/library.test.mjs server/sleep.test.mjs
+      - name: Check fresh container
+        run: |
+          docker run -d --name moodist-test --network none --tmpfs /audio moodist-check
+          trap 'docker logs moodist-test; docker rm -f moodist-test' EXIT
+          docker exec moodist-test node -e '
+            (async () => {
+              for (let i = 0; i < 30; i++) {
+                try {
+                  const api = await fetch("http://127.0.0.1:8080/api/sleep/sessions");
+                  const home = await fetch("http://127.0.0.1:8080/");
+                  if ((await api.json()).sessions.length === 0 &&
+                      (await home.text()).includes("Moodist+Sleep")) return;
+                } catch {}
+                await new Promise(resolve => setTimeout(resolve, 1000));
+              }
+              process.exit(1);
+            })();'
 
-      - name: 'Login to GitHub Container Registry'
-        uses: docker/login-action@v4
+      - name: Determine release channel
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'MaxMicron/moodist-sleep'
+        id: channel
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; then
+            echo 'name=beta' >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'name=latest' >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+      - uses: docker/login-action@v3
+        if: steps.channel.outputs.name
         with:
           registry: ghcr.io
-          username: ${{github.actor}}
-          password: ${{secrets.ACCESS_TOKEN}}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: 'Build and push Inventory Image'
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested image
+        if: steps.channel.outputs.name
         run: |
-          IMAGE_NAME="ghcr.io/remvze/moodist"
-
-          GIT_TAG=${{ github.ref }}
-          GIT_TAG=${GIT_TAG#refs/tags/}
-
-          docker buildx build \
-            --platform linux/amd64,linux/arm64 \
-            -t $IMAGE_NAME:latest \
-            -t $IMAGE_NAME:$GIT_TAG \
-            --push .
+          docker tag moodist-check "$IMAGE:$GITHUB_REF_NAME"
+          docker tag moodist-check "$IMAGE:${{ steps.channel.outputs.name }}"
+          docker push "$IMAGE:$GITHUB_REF_NAME"
+          docker push "$IMAGE:${{ steps.channel.outputs.name }}"

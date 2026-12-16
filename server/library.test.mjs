@@ -5,7 +5,8 @@ import { promisify } from 'node:util';
 import { mkdtemp, readFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderMix } from './mix.mjs';
+import { PassThrough } from 'node:stream';
+import { createLiveMix, renderMix } from './mix.mjs';
 
 const run = promisify(execFile);
 test('round-trip custom sounds and render stereo generators', async t => {
@@ -147,4 +148,21 @@ test('left and right outputs isolate hard-panned sounds and handle motion', asyn
       audible,
     );
   }
+});
+
+test('live edits accept a fractional countdown with rounding noise', async t => {
+  const options = {
+    layers: [{ file: 'public/sounds/noise/pink-noise.wav', volume: 0.3, pan: 0 }],
+    countdown: 15,
+    fade: 1,
+  };
+  const mix = createLiveMix(options);
+  t.after(() => mix.stop());
+  const stream = new PassThrough();
+  stream.writeHead = stream.flushHeaders = () => {};
+  stream.resume();
+  mix.add(stream);
+  assert.equal(await mix.firstAudio, true);
+  // Without rounding, the new encoder timeout would be 45992.00000000001.
+  assert.equal(mix.update({ ...options, countdown: 14.992 }), true);
 });

@@ -74,6 +74,8 @@ In **Send to speaker**, check speakers, assign Left, Right or Both and save a na
 
 ## Self-host on Unraid or another Linux Docker host
 
+**Unraid beta in preparation.** See the [Community Apps setup and release checklist](UNRAID.md) for template settings, local testing and publication status. Until the beta image is public, use the source build below.
+
 Moodist runs as one Docker container with the web app, audio renderer, speaker discovery, and playback drivers included. Use host networking on Linux so Moodist can receive local speaker advertisements. Set `MOODIST_MEDIA_BASE_URL` to your server's LAN IP and web port so Sonos and Cast receivers can fetch the generated audio.
 
 ```sh

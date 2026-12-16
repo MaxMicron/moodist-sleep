@@ -187,7 +187,8 @@ export function createLiveMix(options) {
   function encode(options) {
     encoder = spawn('ffmpeg', mixCommand(options, 'pipe:1', true), {
       stdio: ['ignore', 'pipe', 'inherit'],
-      timeout: (options.countdown + options.fade + 30) * 1000,
+      // Live edits carry fractional seconds. Node requires whole milliseconds.
+      timeout: Math.round((options.countdown + options.fade + 30) * 1000),
     });
     const current = encoder;
     encoder.stdout.on('data', chunk => {

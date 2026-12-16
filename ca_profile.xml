@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CommunityApplications>
+  <Profile>Mark Seaton (MaxMicron) maintains Moodist+Sleep, an independent fork of MAZE's Moodist for self-hosted ambient sound and speaker playback. Report installation and playback issues through the project's GitHub Issues page.</Profile>
+  <Icon>https://raw.githubusercontent.com/MaxMicron/moodist-sleep/main/public/assets/pwa/256.png</Icon>
+  <WebPage>https://github.com/MaxMicron/moodist-sleep</WebPage>
+</CommunityApplications>
