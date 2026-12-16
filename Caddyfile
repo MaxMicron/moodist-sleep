@@ -1,9 +1,22 @@
 :8080 {
-  file_server
-  root * /var/www/html
+	handle /api/sleep/* {
+		reverse_proxy {$MOODIST_API_UPSTREAM:127.0.0.1:8090}
+	}
 
-  handle_errors {
-    rewrite * /index.html
-    file_server
-  }
+	handle_path /sleep-audio/* {
+		root * /audio
+		@session path_regexp ^/[0-9a-f-]{36}\.mp3$
+		handle @session {
+			header Cache-Control "private, no-store"
+			header Access-Control-Allow-Origin "*"
+			file_server
+		}
+		respond 404
+	}
+
+	handle {
+		root * /var/www/html
+		try_files {path} /index.html
+		file_server
+	}
 }

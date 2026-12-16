@@ -1,10 +1,28 @@
-version: '3.9'
 services:
   moodist:
-    image: ghcr.io/remvze/moodist
-    logging:
-      options:
-        max-size: 1g
-    restart: always
+    build: .
+    restart: unless-stopped
+    environment:
+      MOODIST_API_UPSTREAM: sleep:8090
     ports:
-      - '8080:8080'
+      - "8080:8080"
+    volumes:
+      - sleep-audio:/audio:ro
+    depends_on:
+      - sleep
+
+  sleep:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    environment:
+      HA_URL: ${HA_URL:-}
+      HA_TOKEN: ${HA_TOKEN:-}
+      MOODIST_MEDIA_BASE_URL: ${MOODIST_MEDIA_BASE_URL:-}
+      MOODIST_SPEAKERS: ${MOODIST_SPEAKERS:-[]}
+    volumes:
+      - sleep-audio:/audio
+
+volumes:
+  sleep-audio:

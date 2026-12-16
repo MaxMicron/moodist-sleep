@@ -37,3 +37,24 @@
     }
   }
 }
+
+.output {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: var(--font-sm);
+
+  & select {
+    width: 100%;
+    min-height: 40px;
+    padding: 0 8px;
+    color: var(--color-foreground);
+    background: var(--color-background);
+    border: 1px solid var(--color-border);
+  }
+
+  & select:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
