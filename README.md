@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/banner.png" alt="Moodist" />
+  <img src="assets/banner.png" alt="Moodist+Sleep — Ambient sounds for focus, calm and sleep, with the Japanese Temple background" />
 </div>
 
 # Moodist
