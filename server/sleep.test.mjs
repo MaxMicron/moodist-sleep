@@ -289,4 +289,55 @@ if (action === 'discover') {
     (await fetch(base + '/api/sleep/live/' + other.id + '.mp3')).status,
     410,
   );
+  const ids = [players[0].id, players[2].id];
+  const routes = { [ids[0]]: 'left', [ids[1]]: 'right' };
+  const pair = await (
+    await fetch(base + '/api/sleep/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        speakers: ids,
+        routes,
+        countdown: 15,
+        fade: 1,
+        layers,
+      }),
+    })
+  ).json();
+  assert.deepEqual(pair.routes, routes);
+  const urls = await until(async () => {
+    const lines = (await readFile(callsFile, 'utf8'))
+      .trim()
+      .split('\n')
+      .map(JSON.parse)
+      .filter(c => c.action === 'play');
+    return lines.length >= 5 ? lines.slice(-2).map(c => c.media) : null;
+  });
+  assert.notEqual(urls[0], urls[1]);
+  const readers = await Promise.all(
+    urls.map(async u => (await fetch(u)).body.getReader()),
+  );
+  await Promise.all(readers.map(r => r.read()));
+  const pairUrl = base + '/api/sleep/sessions/' + pair.id;
+  await until(
+    async () => (await (await fetch(pairUrl)).json()).status === 'playing',
+  );
+  assert.equal(
+    (
+      await fetch(pairUrl, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          revision: 0,
+          layers: [
+            { ...layers[0], pan: -100 },
+            { ...layers[1], motion: 'shift' },
+          ],
+        }),
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await fetch(pairUrl, { method: 'DELETE' })).status, 200);
+  for (const u of urls) assert.equal((await fetch(u)).status, 410);
 });

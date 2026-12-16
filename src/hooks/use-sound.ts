@@ -37,6 +37,8 @@ export function useSound(
     active?: boolean;
     loop?: boolean;
     oscillate?: boolean;
+    pan?: number;
+    motion?: string;
     preload?: boolean;
     volume?: number;
   } = {},
@@ -127,6 +129,29 @@ export function useSound(
       oscillationMultiplier.current = 1;
     };
   }, [sound, options.active, options.oscillate]);
+
+  useEffect(() => {
+    if (!sound || !options.active || html5) return;
+    const phase = Math.random() * 1000;
+    const update = () => {
+      const t = performance.now() / 1000;
+      const value =
+        options.motion === 'shift'
+          ? Math.sin((t * Math.PI) / 30)
+          : options.motion === 'random'
+            ? Math.sin(
+                1.9 * Math.sin(t * 0.29 + phase) +
+                  Math.sin(t * 0.73 + phase / 3),
+              )
+            : (options.pan ?? 0) / 100;
+      sound.stereo(value);
+    };
+    update();
+    if (options.motion === 'random' || options.motion === 'shift') {
+      const timer = setInterval(update, 80);
+      return () => clearInterval(timer);
+    }
+  }, [sound, options.active, options.motion, options.pan, html5]);
 
   const clearFadeTimeout = useCallback(() => {
     if (fadeTimeout.current) {

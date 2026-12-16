@@ -50,12 +50,13 @@ export async function sendMix(
   speakers: string[],
   countdown: number,
   fade: number,
+  routes: Record<string, string> = {},
 ) {
   const { layers, master } = currentMix();
   const session = await speakerRequest<SpeakerSession>('/sessions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ speakers, countdown, fade, layers, master }),
+    body: JSON.stringify({ routes, speakers, countdown, fade, layers, master }),
   });
   window.dispatchEvent(
     new CustomEvent(speakerSessionEvent, { detail: session }),
@@ -66,7 +67,7 @@ export async function sendMix(
 export function currentMix() {
   const mixer = useSoundStore.getState();
   const { globalVolume } = useSettingsStore.getState();
-  const layers = sounds.categories.flatMap(category =>
+  const layers: typeof mixer.tones = sounds.categories.flatMap(category =>
     category.sounds.flatMap(sound => {
       const layer = mixer.sounds[sound.id];
       if (!layer?.isSelected) return [];
@@ -75,6 +76,10 @@ export function currentMix() {
           path: sound.src.slice(sound.src.indexOf('/sounds/') + 1),
           volume: layer.volume,
           swell: layer.isOscillating,
+          ...(layer.pan ? { pan: layer.pan } : {}),
+          ...(layer.motion && layer.motion !== 'manual'
+            ? { motion: layer.motion }
+            : {}),
         },
       ];
     }),
@@ -85,6 +90,10 @@ export function currentMix() {
         path: 'sounds/custom/' + id.slice(7) + '.mp3',
         volume: layer.volume,
         swell: layer.isOscillating,
+        ...(layer.pan ? { pan: layer.pan } : {}),
+        ...(layer.motion && layer.motion !== 'manual'
+          ? { motion: layer.motion }
+          : {}),
       });
   }
   layers.push(...mixer.tones);
@@ -94,6 +103,7 @@ export type SharedSession = SpeakerSession &
   ReturnType<typeof currentMix> & {
     revision: number;
     names: string[];
+    routes: Record<string, string>;
     speakers: string[];
     countdown: number;
     fade: number;

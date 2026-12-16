@@ -22,6 +22,7 @@ const sounds = await listSoundFiles(
 );
 const jobs = new Map();
 const streams = new Map();
+const outputs = new Map();
 const targets = new Map();
 await mkdir(audioRoot, { recursive: true });
 for (const file of await readdir(audioRoot)) {
@@ -116,56 +117,106 @@ function sessionOptions(input, editing = false) {
     ) {
       throw new Error('Invalid sound layer');
     }
+    const pan = layer.pan ?? 0,
+      motion = layer.motion ?? 'manual';
+    if (
+      !Number.isInteger(pan) ||
+      Math.abs(pan) > 100 ||
+      !['manual', 'shift', 'random'].includes(motion)
+    )
+      throw new Error('Invalid pan settings');
     seen.add(file);
-    return { file, path: layer.path, volume: layer.volume, swell: layer.swell };
+    return {
+      file,
+      path: layer.path,
+      volume: layer.volume,
+      swell: layer.swell,
+      ...(pan ? { pan } : {}),
+      ...(motion !== 'manual' ? { motion } : {}),
+    };
   });
   if (!editing && !layers.some(layer => layer.volume * master > 0))
     throw new Error('Raise the mix volume');
+  const routes = Object.fromEntries(
+    ids.map(id => [id, input.routes?.[id] ?? 'both']),
+  );
+  if (
+    !Object.values(routes).every(side =>
+      ['both', 'left', 'right'].includes(side),
+    )
+  )
+    throw new Error('Invalid speaker channel');
   return {
+    routes,
     countdown,
     fade,
     master,
     ids: [...new Set(ids)],
-    mix: layers.map(({ path, volume, swell }) => ({ path, volume, swell })),
+    mix: layers.map(({ file, ...layer }) => layer),
     layers: layers.map(layer => ({ ...layer, volume: layer.volume * master })),
   };
 }
 
 async function startSession(job, speakers, options) {
-  const temporary = join(audioRoot, `${job.id}.tmp`);
-  const output = join(audioRoot, `${job.id}.mp3`);
+  const groups = [...new Set(Object.values(job.routes))].map((side, i) => {
+    const id = i ? randomUUID() : job.id;
+    return {
+      id,
+      side,
+      speakers: speakers.filter(s => job.routes[s.id] === side),
+      output: join(audioRoot, id + '.mp3'),
+      temporary: join(audioRoot, id + '.tmp'),
+    };
+  });
+  outputs.set(job.id, groups);
   const duration = options.countdown + options.fade;
+  const play = async live =>
+    (
+      await Promise.all(
+        groups.map(g =>
+          playSpeakers(g.speakers, g.id, g.output, duration, live),
+        ),
+      )
+    ).flat();
   let attemptedPlayback = false;
   try {
     let failed = speakers;
-    if (speakers.every(speaker => speaker.via !== 'airplay')) {
-      const stream = createLiveMix(options);
-      streams.set(job.id, stream);
+    if (speakers.every(s => s.via !== 'airplay')) {
+      for (const g of groups)
+        streams.set(
+          g.id,
+          createLiveMix({ ...options, side: g.side, seed: job.seed }),
+        );
       attemptedPlayback = true;
-      failed = await playSpeakers(speakers, job.id, output, duration, true);
+      failed = await play(true);
       if (job.cancelled) return;
-      if (
-        failed.length < speakers.length &&
-        (await Promise.race([
-          stream.firstAudio,
-          delay(4500, false, { ref: false }),
-        ]))
-      ) {
-        job.mode = 'live';
-      } else {
-        stream.stop();
-        streams.delete(job.id);
+      const ready = await Promise.race([
+        Promise.all(groups.map(g => streams.get(g.id).firstAudio)).then(
+          values => values.every(Boolean),
+        ),
+        delay(4500, false, { ref: false }),
+      ]);
+      if (ready && failed.length < speakers.length) job.mode = 'live';
+      else {
+        closeStreams(job);
         failed = speakers;
       }
     }
     if (failed.length === speakers.length) {
       if (job.cancelled) return;
       job.mode = 'file';
-      await renderMix({ ...options, output: temporary });
-      if (job.cancelled) return;
-      await rename(temporary, output);
+      for (const g of groups) {
+        await renderMix({
+          ...options,
+          seed: job.seed,
+          side: g.side,
+          output: g.temporary,
+        });
+        if (job.cancelled) return;
+        await rename(g.temporary, g.output);
+      }
       attemptedPlayback = true;
-      failed = await playSpeakers(speakers, job.id, output, duration);
+      failed = await play(false);
     }
     if (job.cancelled) return;
     if (failed.length === speakers.length) {
@@ -191,23 +242,35 @@ async function startSession(job, speakers, options) {
       : 'Could not render this mix. Check the Moodist server log.';
     console.error(error.message);
   } finally {
-    if (job.cancelled && attemptedPlayback)
-      await stopSpeakers(speakers, job.id).catch(console.warn);
-    await rm(temporary, { force: true });
+    if (job.cancelled && attemptedPlayback) await stopOutputs(job);
+    await Promise.all(groups.map(g => rm(g.temporary, { force: true })));
     const retain =
       Math.max(0, (job.endsAt ?? Date.now()) - Date.now()) + 10 * 60_000;
     setTimeout(() => {
       jobs.delete(job.id);
       targets.delete(job.id);
-      streams.get(job.id)?.stop();
-      streams.delete(job.id);
-      rm(output, { force: true }).catch(error =>
-        console.error('Audio cleanup failed', error.message),
-      );
+      closeStreams(job);
+      outputs.delete(job.id);
+      for (const g of groups) rm(g.output, { force: true }).catch(console.warn);
     }, retain).unref();
   }
 }
 
+function closeStreams(job) {
+  for (const g of outputs.get(job.id) ?? []) {
+    streams.get(g.id)?.stop();
+    streams.delete(g.id);
+  }
+}
+async function stopOutputs(job) {
+  return (
+    await Promise.all(
+      (outputs.get(job.id) ?? []).map(g =>
+        stopSpeakers(g.speakers, g.id).catch(() => g.speakers),
+      ),
+    )
+  ).flat();
+}
 function sameOrigin(request) {
   const origin = request.headers.origin;
   return (
@@ -357,6 +420,8 @@ const server = createServer(async (request, response) => {
     const job = {
       id: randomUUID(),
       names: speakers.map(s => s.name),
+      routes: options.routes,
+      seed: Math.random() * 1000,
       revision: 0,
       layers: options.mix,
       master: options.master,
@@ -393,11 +458,8 @@ const server = createServer(async (request, response) => {
     if (method === 'DELETE') {
       job.cancelled = true;
       job.status = 'finished';
-      streams.get(job.id)?.stop();
-      streams.delete(job.id);
-      const failed = await stopSpeakers(targets.get(job.id), job.id).catch(
-        () => job.speakers,
-      );
+      closeStreams(job);
+      const failed = await stopOutputs(job);
       return reply(response, 200, {
         ...job,
         warning: failed.length
@@ -424,7 +486,22 @@ const server = createServer(async (request, response) => {
         },
         true,
       );
-      if (!streams.get(job.id)?.update({ ...options, countdown }))
+      if (
+        job.mode !== 'live' ||
+        !outputs
+          .get(job.id)
+          ?.every(g =>
+            streams
+              .get(g.id)
+              ?.update({
+                ...options,
+                countdown,
+                side: g.side,
+                seed: job.seed,
+                offset: job.countdown - countdown,
+              }),
+          )
+      )
         return reply(response, 409, {
           error: 'Stop and resend this file mix to change sounds.',
         });

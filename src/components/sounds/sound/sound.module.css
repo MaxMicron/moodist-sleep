@@ -178,3 +178,102 @@
     transform: rotate(360deg);
   }
 }
+
+.sound .heading {
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+.sound .content {
+  padding: 7px 10px;
+  gap: 4px;
+}
+.sound .controls {
+  margin-top: auto;
+}
+.sound .mixer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: -2px;
+}
+.balance {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+.balance small {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dial {
+  width: 50px;
+  height: 50px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from -136deg,
+    currentColor 0 2deg,
+    transparent 2deg 15deg
+  );
+  user-select: none;
+}
+.dial:focus-visible {
+  outline: 2px solid var(--color-focus);
+}
+.dial span {
+  display: block;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid #17191c;
+  background: radial-gradient(circle at 40% 30%, #606871, #262a30 75%);
+  box-shadow:
+    inset 0 1px 2px #ffffff66,
+    0 2px 4px #0005;
+  pointer-events: none;
+}
+.dial span::after {
+  content: '';
+  display: block;
+  margin: 1px auto;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: #baf6e8;
+}
+.modes,
+.positions {
+  display: flex;
+  gap: 3px;
+}
+.modes {
+  flex-direction: column;
+}
+.sound .mixer button {
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  color: inherit;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 5px;
+  background: var(--color-surface);
+  height: 28px;
+  padding: 0 6px;
+}
+.sound .mixer button[aria-pressed='true'] {
+  background: var(--color-inverted-background);
+  color: var(--color-inverted-foreground);
+}
+.sound .modes button {
+  min-width: 68px;
+}
+@media (pointer: coarse) {
+  .sound .mixer button {
+    height: 34px;
+  }
+}

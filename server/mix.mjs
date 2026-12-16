@@ -32,7 +32,39 @@ export async function listSoundFiles(publicRoot) {
   return new Map(files.flat());
 }
 
-function mixCommand({ layers, countdown, fade }, output, live = false) {
+function panFilter(layer, seed, offset) {
+  if (!layer.pan && !layer.motion) return '';
+  const time = '(t+' + Math.max(0, offset) + ')';
+  let balance = String((layer.pan ?? 0) / 100);
+  if (layer.motion === 'shift') balance = 'sin(2*PI*' + time + '/60)';
+  if (layer.motion === 'random') {
+    const phase =
+      seed + Array.from(layer.path).reduce((a, c) => a + c.charCodeAt(0), 0);
+    balance =
+      'sin(1.9*sin(' +
+      time +
+      '*0.29+' +
+      phase +
+      ')+sin(' +
+      time +
+      '*0.73+' +
+      phase / 3 +
+      '))';
+  }
+  // Match a stereo panner: move the opposite channel across as it fades.
+  const left =
+    'if(gte(ld(0),0),val(0)*cos(ld(0)*PI/2),val(0)-val(1)*sin(ld(0)*PI/2))';
+  const right =
+    'if(lte(ld(0),0),val(1)*cos(ld(0)*PI/2),val(1)+val(0)*sin(ld(0)*PI/2))';
+  const init = 'st(0,' + balance + ');';
+  return ",aeval='" + init + left + '|' + init + right + "':c=stereo";
+}
+
+function mixCommand(
+  { layers, countdown, fade, side = 'both', seed = 0, offset = 0 },
+  output,
+  live = false,
+) {
   const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y'];
   const filters = [];
   const channels = [];
@@ -57,6 +89,7 @@ function mixCommand({ layers, countdown, fade }, output, live = false) {
         index +
         ':a]aformat=sample_rates=44100:channel_layouts=stereo,' +
         gain +
+        panFilter(layer, seed, offset) +
         channel,
     );
     channels.push(channel);
@@ -68,6 +101,11 @@ function mixCommand({ layers, countdown, fade }, output, live = false) {
       channels.length +
       ':normalize=0,alimiter=limit=0.95:level=0:latency=1' +
       fadeFilter +
+      (side === 'both'
+        ? ''
+        : side === 'left'
+          ? ',pan=stereo|c0=c0|c1=c0'
+          : ',pan=stereo|c0=c1|c1=c1') +
       '[mix]',
   );
   args.push(

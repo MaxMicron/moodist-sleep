@@ -47,6 +47,8 @@ export function follow(session: SharedSession | null) {
         isSelected: !!layer,
         volume: layer?.volume ?? 0.5,
         isOscillating: layer?.swell ?? false,
+        pan: layer?.pan ?? 0,
+        motion: layer?.motion ?? 'manual',
       };
     }
     for (const id of Object.keys(next))
@@ -59,6 +61,8 @@ export function follow(session: SharedSession | null) {
         isSelected: true,
         volume: layer.volume,
         isOscillating: layer.swell,
+        pan: layer.pan ?? 0,
+        motion: layer.motion ?? 'manual',
         isFavorite: next[id]?.isFavorite ?? false,
       };
     }

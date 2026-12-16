@@ -5,7 +5,11 @@ import merge from 'deepmerge';
 import { sounds as soundCategories } from '@/data/sounds';
 import { pickMany, random } from '@/helpers/random';
 
-type SoundValue = {
+export type PanSettings = {
+  pan?: number;
+  motion?: 'manual' | 'random' | 'shift';
+};
+type SoundValue = PanSettings & {
   isFavorite: boolean;
   isOscillating: boolean;
   isSelected: boolean;
@@ -18,7 +22,7 @@ type SoundHistory = {
 };
 
 interface SoundStore {
-  tones: { path: string; volume: number; swell: boolean }[];
+  tones: (PanSettings & { path: string; volume: number; swell: boolean })[];
   getFavorites: () => Array<string>;
   history: SoundHistory | null;
   isPlaying: boolean;

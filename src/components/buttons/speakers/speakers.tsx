@@ -22,6 +22,7 @@ import styles from './speakers.module.css';
 import { SpeakerVolumes } from './volume';
 
 interface Group {
+  routes?: Record<string, string>;
   name: string;
   speakers: string[];
 }
@@ -39,6 +40,7 @@ export function SpeakerButton() {
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(false);
   const [speakers, setSpeakers] = useState<Speaker[]>([]);
+  const [routes, setRoutes] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<string[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupName, setGroupName] = useState('');
@@ -56,6 +58,7 @@ export function SpeakerButton() {
   useEffect(() => {
     if (session) {
       setSelected(session.speakers);
+      setRoutes(session.routes ?? {});
       setMinutes(String(session.countdown / 60));
       setFade(String(session.fade));
     }
@@ -122,7 +125,7 @@ export function SpeakerButton() {
     setError('');
     updateGroupList([
       ...groups.filter(group => group.name !== name),
-      { name, speakers: selected },
+      { name, speakers: selected, routes },
     ]);
     setGroupName('');
   }
@@ -154,7 +157,7 @@ export function SpeakerButton() {
     setSending(true);
     setError('');
     try {
-      await sendMix(selected, Number(minutes) * 60, Number(fade));
+      await sendMix(selected, Number(minutes) * 60, Number(fade), routes);
       useSoundStore.getState().pause();
       setOpen(false);
     } catch (error) {
@@ -180,7 +183,9 @@ export function SpeakerButton() {
           <div>
             <ModalTitle>Send to speaker</ModalTitle>
             <ModalDescription>
-              Select one or more speakers on your network.
+              Select speakers and choose Left, Right or Both. Use independent
+              rooms for separate channels. Stop playback before reassigning
+              outputs.
             </ModalDescription>
           </div>
         </ModalHeader>
@@ -279,28 +284,58 @@ export function SpeakerButton() {
               aria-label="Available speakers"
             >
               {speakers.map(speaker => (
-                <label key={speaker.id} className={styles.speaker}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(speaker.id)}
-                    disabled={!speaker.available}
-                    onChange={event => {
-                      const checked = event.target.checked;
-                      setSelected(current =>
-                        checked
-                          ? [...current, speaker.id].slice(0, 12)
-                          : current.filter(id => id !== speaker.id),
-                      );
+                <div key={speaker.id} className={styles.speaker}>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      flex: 1,
                     }}
-                  />
-                  <span>
-                    {speaker.name}
-                    <small>
-                      {labels[speaker.via]}
-                      {speaker.group ? ' group' : ''}
-                    </small>
-                  </span>
-                </label>
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(speaker.id)}
+                      disabled={!speaker.available}
+                      onChange={event => {
+                        const checked = event.target.checked;
+                        setSelected(current =>
+                          checked
+                            ? [...current, speaker.id].slice(0, 12)
+                            : current.filter(id => id !== speaker.id),
+                        );
+                      }}
+                    />
+                    <span>
+                      {speaker.name}
+                      <small>
+                        {labels[speaker.via]}
+                        {speaker.group ? ' group' : ''}
+                      </small>
+                    </span>
+                  </label>
+                  {selected.includes(speaker.id) && (
+                    <select
+                      aria-label={speaker.name + ' output'}
+                      style={{
+                        color: 'inherit',
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-border-strong)',
+                        borderRadius: 6,
+                        padding: 6,
+                      }}
+                      value={routes[speaker.id] ?? 'both'}
+                      onChange={e =>
+                        setRoutes({ ...routes, [speaker.id]: e.target.value })
+                      }
+                      disabled={session?.speakers.includes(speaker.id)}
+                    >
+                      <option value="both">Both</option>
+                      <option value="left">Left</option>
+                      <option value="right">Right</option>
+                    </select>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -314,7 +349,10 @@ export function SpeakerButton() {
                 <div key={group.name} className={styles.row}>
                   <button
                     type="button"
-                    onClick={() => setSelected(group.speakers)}
+                    onClick={() => {
+                      setSelected(group.speakers);
+                      setRoutes(group.routes ?? {});
+                    }}
                   >
                     {group.name}
                   </button>

@@ -72,3 +72,54 @@ test('round-trip custom sounds and render stereo generators', async t => {
     assert.equal(diff > energy * 0.5, kind === 'binaural');
   }
 });
+
+test('left and right outputs isolate hard-panned sounds and handle motion', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pan-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [side, pan, motion, audible] of [
+    ['left', 100, 'manual', false],
+    ['right', 100, 'manual', true],
+    ['left', -100, 'manual', true],
+    ['right', -100, 'manual', false],
+    ['left', 0, 'shift', true],
+    ['right', 0, 'random', true],
+  ]) {
+    const output = join(root, 'pan.mp3');
+    await renderMix({
+      side,
+      layers: [
+        {
+          path: 'noise',
+          file: 'public/sounds/noise/pink-noise.wav',
+          pan,
+          motion,
+          volume: 0.6,
+        },
+      ],
+      countdown: 1,
+      fade: 0,
+      output,
+    });
+    const { stdout } = await run(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-i',
+        output,
+        '-ac',
+        '1',
+        '-ar',
+        '8000',
+        '-f',
+        's16le',
+        '-',
+      ],
+      { encoding: 'buffer' },
+    );
+    assert.equal(
+      stdout.some(x => x !== 0),
+      audible,
+    );
+  }
+});

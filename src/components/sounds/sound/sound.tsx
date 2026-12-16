@@ -2,6 +2,7 @@ import { useCallback, useEffect, forwardRef, useMemo } from 'react';
 import { ImSpinner9 } from 'react-icons/im/index';
 import { TbWaveSine } from 'react-icons/tb/index';
 
+import { Pan } from './pan';
 import { Range } from './range';
 import { Favorite } from './favorite';
 
@@ -47,7 +48,10 @@ export const Sound = forwardRef<HTMLDivElement, SoundProps>(function Sound(
 
   const isLoading = useLoadingStore(state => state.loaders[src]);
 
+  const { pan, motion } = useSoundStore(state => state.sounds[id]);
   const sound = useSound(src, {
+    pan,
+    motion,
     active: isSelected && isPlaying && functional,
     loop: true,
     oscillate: isOscillating,
@@ -120,14 +124,13 @@ export const Sound = forwardRef<HTMLDivElement, SoundProps>(function Sound(
       </div>
       <div className={styles.content}>
         <div className={styles.heading}>
+          <Favorite id={id} label={label} />
           <div className={styles.label} id={id}>
             {label}
           </div>
-          <Favorite id={id} label={label} />
         </div>
-        <div className={styles.controls}>
-          <Range id={id} label={label} />
-          {isSelected && (
+        {isSelected && (
+          <Pan id={id} label={label}>
             <button
               aria-label={`Oscillate ${label} volume`}
               aria-pressed={isOscillating}
@@ -147,7 +150,10 @@ export const Sound = forwardRef<HTMLDivElement, SoundProps>(function Sound(
               <TbWaveSine aria-hidden="true" />
               <span>Swell</span>
             </button>
-          )}
+          </Pan>
+        )}
+        <div className={styles.controls}>
+          <Range id={id} label={label} />
         </div>
       </div>
     </div>

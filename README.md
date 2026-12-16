@@ -83,3 +83,9 @@ Expand **Custom sounds** above the sound cards. Upload MP3, WAV, FLAC, Ogg, M4A,
 **Download ZIP** saves converted files and labels. **Restore ZIP** accepts the unmodified Moodist archive, verifies hashes and merges by content. It excludes timers, speaker groups, presets and slider positions. Use only on a trusted network. Anyone who can reach Moodist can upload, restore, download and control playback.
 
 In Menu, choose Binaural Beat or Isochronic Tone, set the frequencies, then choose **Send to speaker** or **Apply to speaker mix**. Start and Stop in the tone dialog control the local preview. Use **Speakers** for each remote tone's volume or removal. The server mixes stereo tones with selected sounds into the existing 128 kbps MP3 output. A single room speaker cannot isolate the left and right signals like headphones.
+
+### Stereo mixer
+
+Select an ambient or custom sound. Drag its pan dial up or right to move right, down or left to move left. Arrow keys adjust the balance. L, Both and R instantly set the endpoints or centre. Shift sweeps back and forth once per minute. Random moves irregularly. Swell is independent.
+
+In **Send to speaker**, check speakers, assign Left, Right or Both and save a named group. Left and Right each duplicate that channel to both drivers on their assigned speakers. Both sends stereo. Assignments are saved with the group in this browser and shared with other devices during playback. Stop before changing the output assignments. Choose independently controllable rooms. Existing hardware stereo pairs should use Both. Separate network receivers buffer independently, so tight stereo synchronization is not guaranteed.
