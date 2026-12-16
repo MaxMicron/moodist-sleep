@@ -1,5 +1,7 @@
+ARG BASE_IMAGES=docker.io/library
+
 # The Astro output is static, so build it on the runner's native architecture.
-FROM --platform=$BUILDPLATFORM docker.io/node:24-alpine AS build
+FROM --platform=$BUILDPLATFORM ${BASE_IMAGES}/node:24-alpine AS build
 
 WORKDIR /app
 
@@ -18,9 +20,9 @@ COPY . .
 # Build the app
 RUN pnpm run build
 
-FROM docker.io/caddy:2-alpine AS caddy
+FROM ${BASE_IMAGES}/caddy:2-alpine AS caddy
 
-FROM docker.io/node:24-bookworm-slim
+FROM ${BASE_IMAGES}/node:24-bookworm-slim
 
 LABEL org.opencontainers.image.title="Moodist" \
       org.opencontainers.image.description="Ambient sound mixing and LAN speaker playback" \

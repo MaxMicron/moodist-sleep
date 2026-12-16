@@ -19,7 +19,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 templates/check.py
-      - run: docker build -t moodist-check .
+      - name: Build with Docker Official Images from ECR Public
+        run: docker build --build-arg BASE_IMAGES=public.ecr.aws/docker/library -t moodist-check .
       - name: Test mixer, library and simulated speakers
         run: |
           docker run --rm --network none -v "$PWD:/tests:ro" -w /tests \
