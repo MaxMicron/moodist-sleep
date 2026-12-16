@@ -27,28 +27,24 @@
 
 ## Sleep timer and speakers
 
-Open **Menu → Sleep Timer**. Choose the playback time and fade in seconds. For example, 30 minutes and a 120-second fade plays at the selected level for 30 minutes, then fades to silence over 2 minutes. A zero-second fade stops immediately. **This device** plays through the browser while the page and audio session are running.
+From the main sound mixer, use **Send to speaker** beside Play/Pause. Pick one or more discovered speakers. Give a selection a group name to save it in that browser. A group built in Moodist sends the same mix to multiple outputs, and separate speakers can start at slightly different times. Choose a native speaker group as a single output for synchronized playback when your speaker system supports it.
 
-For speaker playback, Moodist renders the selected ambient layers, their volumes, master volume, and swell settings into one temporary MP3. Start the session and wait for **Preparing your mix** before closing the page. The speaker or its audio bridge then plays the finished track from the server. Longer mixes can take a few minutes to prepare. The fade is part of the track and your phone and computer can be off during playback. The server, speaker, and any required bridge stay on. The separate radio, lo-fi, and tone generator tools use their own playback.
+The speaker popup includes the playback time and fade length. The timer begins when the rendered mix starts playing. You can close Moodist once you see that the mix is preparing. The server mixes the ambient layers, volumes, master volume, and swell settings into one temporary MP3 and sends it to the speakers. Separate radio, lo-fi, and tone tools have their own playback. For the browser timer, use **Menu → Sleep Timer**.
 
-## Self-host on Unraid or another Docker host
+## Self-host on Unraid or another Linux Docker host
 
-Clone this fork onto your server and run `docker compose up --build -d` from the repository. Open `http://YOUR-SERVER-IP:8080`. The included Compose configuration runs both the app and the FFmpeg mixer. With no speaker configuration, the browser timer works by itself.
+Clone the fork, copy `.env.example` to `.env`, and edit `MOODIST_MEDIA_BASE_URL` to use your server's LAN IP and web port. Run `docker compose up --build -d` and open that address. Port 8080 is the default. To enable direct discovery, leave `MOODIST_LAN_DISCOVERY=1` as shown in the example. The containers use host networking so discovery can receive the network's multicast traffic, and the mixer API listens on loopback. Speakers must be able to reach the advertised audio URL. Moodist is intended for a trusted LAN.
 
-For speakers, copy `.env.example` to `.env` and fill in the settings.
+| Speakers | Discovery and playback |
+| --- | --- |
+| Sonos | Direct discovery and playback. Moodist uses the coordinator for rooms already grouped in Sonos. |
+| Google Cast, Nest, and Google Home | Direct discovery and playback, including existing Google Cast groups. |
+| HomePod and other AirPlay speakers | Detected on the LAN. Set up [Music Assistant’s AirPlay provider](https://www.music-assistant.io/player-support/airplay/) and connect Music Assistant to [Home Assistant](https://www.home-assistant.io/integrations/music_assistant/) to send audio. |
+| Amazon Echo | Available through Music Assistant’s [experimental Alexa provider](https://www.music-assistant.io/player-support/alexa/) via Home Assistant. This provider requires a custom Alexa skill and HTTPS. |
 
-1. Set `HA_URL` to your Home Assistant base URL and `HA_TOKEN` to a Home Assistant long-lived access token. Keep the token in `.env` on your server.
-2. Set `MOODIST_MEDIA_BASE_URL` to this Moodist server's LAN URL, including port 8080 for the default Compose setup. Use the server's IP address for Google Cast. The speaker or its bridge must be able to fetch media at that address.
-3. In Home Assistant, find each speaker's `media_player.*` entity ID. Set `MOODIST_SPEAKERS` to a JSON list with the ID, the name shown in Moodist, and the integration indicated below. Include only the speakers you have.
+To discover bridge players, set `HA_URL` and `HA_TOKEN` in `.env` using a Home Assistant long-lived access token. Keep that token on your server. Moodist adds available Home Assistant audio players that support media playback. For a specific player that needs Music Assistant's queue handling, add its entity to `MOODIST_SPEAKERS` with `via: "music-assistant"`; see the example. Use Music Assistant 2.10.3 or newer for direct audio URLs.
 
-| Speaker | Set `via` to | Setup |
-| --- | --- | --- |
-| Sonos | `home-assistant` | Add the [Sonos integration](https://www.home-assistant.io/integrations/sonos/) and use its media player entity. |
-| Google Nest or Chromecast speaker | `home-assistant` | Add the [Google Cast integration](https://www.home-assistant.io/integrations/cast/) and use its media player entity. |
-| Apple HomePod | `music-assistant` | Add the [AirPlay provider](https://www.music-assistant.io/player-support/airplay/) in Music Assistant. Add [Music Assistant to Home Assistant](https://www.home-assistant.io/integrations/music_assistant/) and use the Music Assistant media player entity. |
-| Amazon Echo | `music-assistant` | Set up the [experimental Alexa provider](https://www.music-assistant.io/player-support/alexa/), including its custom Alexa skill and HTTPS requirements, and use the Music Assistant media player entity in Home Assistant. |
-
-Use Music Assistant 2.10.3 or newer for direct audio URLs. For Music Assistant players, turn off **Autoplay** and **Repeat** on the target queue so it returns to silence at the end. Moodist replaces that speaker's queue with the sleep mix. To stop early, use the speaker controls in Home Assistant, Music Assistant, or the speaker’s own app.
+For Music Assistant players, turn off **Autoplay** and **Repeat** on the target queue so it returns to silence at the end. Moodist replaces that speaker's queue with the sleep mix. To stop early, use the speaker controls in Home Assistant, Music Assistant, or the speaker’s own app.
 
 Run `docker compose up --build -d` after editing `.env`. Keep Moodist on your trusted home network. If you set up Alexa, follow its provider instructions to expose the Alexa bridge and required Music Assistant streaming endpoint. Moodist itself can stay on the LAN.
 

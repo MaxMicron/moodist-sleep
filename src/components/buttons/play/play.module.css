@@ -44,3 +44,9 @@
     width: 120px;
   }
 }
+
+@media (width <= 380px) {
+  .playButton {
+    width: 88px;
+  }
+}

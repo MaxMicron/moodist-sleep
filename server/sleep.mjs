@@ -4,30 +4,9 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 
 import { listSoundFiles, renderMix } from './mix.mjs';
+import { discoverSpeakers, playSpeakers } from './speakers.mjs';
 
 const audioRoot = resolve(process.env.MOODIST_AUDIO_DIR || '/audio');
-const audioBase = process.env.MOODIST_MEDIA_BASE_URL;
-const homeAssistant = process.env.HA_URL?.replace(/\/+$/, '');
-const token = process.env.HA_TOKEN;
-const speakerList = JSON.parse(process.env.MOODIST_SPEAKERS || '[]');
-const speakers = new Map();
-for (const speaker of speakerList) {
-  if (
-    !/^media_player\.[a-z0-9_]+$/.test(speaker.id) ||
-    typeof speaker.name !== 'string' ||
-    !speaker.name.trim() ||
-    !['home-assistant', 'music-assistant'].includes(speaker.via)
-  ) {
-    throw new Error('Invalid speaker in MOODIST_SPEAKERS');
-  }
-  speakers.set(speaker.id, speaker);
-}
-if (speakers.size && (!audioBase || !homeAssistant || !token)) {
-  throw new Error(
-    'Set MOODIST_MEDIA_BASE_URL, HA_URL and HA_TOKEN for speaker playback',
-  );
-}
-
 const sounds = await listSoundFiles(
   resolve(process.env.MOODIST_PUBLIC_DIR || 'public'),
 );
@@ -64,8 +43,15 @@ async function readJson(request) {
 }
 
 function sessionOptions(input) {
-  if (!input || !speakers.has(input.speaker))
-    throw new Error('Choose a configured speaker');
+  const ids = input?.speakers ?? [input?.speaker];
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    ids.length > 12 ||
+    !ids.every(id => typeof id === 'string')
+  ) {
+    throw new Error('Choose up to 12 available speakers');
+  }
   const { countdown, fade } = input;
   if (
     !Number.isInteger(countdown) ||
@@ -102,25 +88,10 @@ function sessionOptions(input) {
   });
   if (!layers.some(layer => layer.volume > 0))
     throw new Error('Raise the mix volume');
-  return { countdown, fade, layers };
+  return { countdown, fade, layers, ids: [...new Set(ids)] };
 }
 
-async function callService(service, data) {
-  const response = await fetch(`${homeAssistant}/api/services/${service}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(data),
-    signal: AbortSignal.timeout(30_000),
-  });
-  await response.body?.cancel();
-  if (!response.ok)
-    throw new Error(`Home Assistant returned HTTP ${response.status}`);
-}
-
-async function startSession(job, speaker, options) {
+async function startSession(job, speakers, options) {
   const temporary = join(audioRoot, `${job.id}.tmp`);
   const output = join(audioRoot, `${job.id}.mp3`);
   let rendered = false;
@@ -128,29 +99,18 @@ async function startSession(job, speaker, options) {
     await renderMix({ ...options, output: temporary });
     await rename(temporary, output);
     rendered = true;
-    const url = `${audioBase.replace(/\/+$/, '')}/sleep-audio/${job.id}.mp3`;
-    if (speaker.via === 'music-assistant') {
-      await callService('music_assistant/play_media', {
-        entity_id: speaker.id,
-        media_id: url,
-        media_type: 'track',
-        enqueue: 'replace',
-        radio_mode: false,
-      });
-    } else {
-      await callService('media_player/play_media', {
-        entity_id: speaker.id,
-        media_content_id: url,
-        media_content_type: 'audio/mpeg',
-      });
+    const failed = await playSpeakers(speakers, job.id);
+    if (failed.length === speakers.length) {
+      throw new Error(`Playback failed on ${failed.join(', ')}`);
     }
+    if (failed.length) job.warning = `Could not start: ${failed.join(', ')}.`;
     job.status = 'playing';
     job.fadeAt = Date.now() + options.countdown * 1000;
     job.endsAt = job.fadeAt + options.fade * 1000;
   } catch (error) {
     job.status = 'failed';
     job.error = rendered
-      ? 'Could not start the speaker. Check Home Assistant and the speaker settings.'
+      ? 'Could not start the selected speakers. Check that they are online and can reach Moodist.'
       : 'Could not render this mix. Check the Moodist server log.';
     console.error(
       rendered ? 'Speaker request failed' : 'Mix render failed',
@@ -181,8 +141,17 @@ const server = createServer(async (request, response) => {
   const path = request.url;
   const method = request.method;
   if (method === 'GET' && path === '/api/sleep/speakers') {
+    const speakers = await discoverSpeakers();
     reply(response, 200, {
-      speakers: [...speakers.values()].map(({ id, name }) => ({ id, name })),
+      speakers: [...speakers.values()].map(
+        ({ id, name, via, group, available }) => ({
+          id,
+          name,
+          via,
+          group: Boolean(group),
+          available: available !== false,
+        }),
+      ),
     });
     return;
   }
@@ -210,22 +179,33 @@ const server = createServer(async (request, response) => {
       reply(response, 400, { error: error.message });
       return;
     }
+    const known = await discoverSpeakers();
+    const speakers = options.ids.map(id => known.get(id));
+    if (speakers.some(speaker => !speaker || speaker.available === false)) {
+      reply(response, 400, {
+        error: 'A selected speaker is unavailable. Refresh the speaker list.',
+      });
+      return;
+    }
     const pending = [...jobs.values()].filter(active);
     if (
       pending.length >= 3 ||
       jobs.size >= 12 ||
-      pending.some(job => job.speaker === input.speaker)
+      pending.some(job => job.speakers.some(id => options.ids.includes(id)))
     ) {
       reply(response, 409, {
         error: 'This speaker or the mixer is busy with another sleep session',
       });
       return;
     }
-    const speaker = speakers.get(input.speaker);
-    const job = { id: randomUUID(), speaker: speaker.id, status: 'preparing' };
+    const job = {
+      id: randomUUID(),
+      speakers: options.ids,
+      status: 'preparing',
+    };
     jobs.set(job.id, job);
     reply(response, 202, job);
-    startSession(job, speaker, options).catch(error =>
+    startSession(job, speakers, options).catch(error =>
       console.error(error.message),
     );
     return;
@@ -243,4 +223,7 @@ const server = createServer(async (request, response) => {
   reply(response, 404, { error: 'Sleep session unavailable' });
 });
 
-server.listen(Number(process.env.MOODIST_API_PORT || 8090), '0.0.0.0');
+server.listen(
+  Number(process.env.MOODIST_API_PORT || 8090),
+  process.env.MOODIST_API_BIND || '0.0.0.0',
+);

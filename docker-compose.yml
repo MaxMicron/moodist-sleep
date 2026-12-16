@@ -2,10 +2,10 @@ services:
   moodist:
     build: .
     restart: unless-stopped
+    network_mode: host
     environment:
-      MOODIST_API_UPSTREAM: sleep:8090
-    ports:
-      - "8080:8080"
+      MOODIST_WEB_BIND: ${MOODIST_WEB_BIND:-0.0.0.0}
+      MOODIST_WEB_PORT: ${MOODIST_WEB_PORT:-8080}
     volumes:
       - sleep-audio:/audio:ro
     depends_on:
@@ -16,7 +16,10 @@ services:
       context: .
       dockerfile: server/Dockerfile
     restart: unless-stopped
+    network_mode: host
     environment:
+      MOODIST_API_BIND: 127.0.0.1
+      MOODIST_LAN_DISCOVERY: ${MOODIST_LAN_DISCOVERY:-0}
       HA_URL: ${HA_URL:-}
       HA_TOKEN: ${HA_TOKEN:-}
       MOODIST_MEDIA_BASE_URL: ${MOODIST_MEDIA_BASE_URL:-}

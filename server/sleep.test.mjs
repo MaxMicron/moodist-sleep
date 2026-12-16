@@ -22,6 +22,23 @@ async function until(attempt) {
 test('renders stereo layers with a timed fade and sends the MP3 to both integrations', async t => {
   const calls = [];
   const homeAssistant = createServer(async (request, response) => {
+    if (request.url === '/api/states') {
+      response.end(
+        JSON.stringify([
+          {
+            entity_id: 'media_player.discovered',
+            state: 'idle',
+            attributes: { friendly_name: 'Kitchen', supported_features: 512 },
+          },
+          {
+            entity_id: 'media_player.offline',
+            state: 'unavailable',
+            attributes: { supported_features: 512 },
+          },
+        ]),
+      );
+      return;
+    }
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     calls.push({
@@ -49,6 +66,7 @@ test('renders stereo layers with a timed fade and sends the MP3 to both integrat
     env: {
       ...process.env,
       MOODIST_API_PORT: String(port),
+      MOODIST_LAN_DISCOVERY: '0',
       MOODIST_AUDIO_DIR: audioDir,
       MOODIST_MEDIA_BASE_URL: base,
       MOODIST_SPEAKERS: JSON.stringify(players),
@@ -69,13 +87,23 @@ test('renders stereo layers with a timed fade and sends the MP3 to both integrat
   const config = await until(() =>
     fetch(`${base}/api/sleep/speakers`).catch(() => null),
   );
-  assert.equal((await config.json()).speakers.length, 2);
+  const { speakers } = await config.json();
+  assert.equal(speakers.length, 3);
+  assert.equal(
+    speakers.find(speaker => speaker.id === 'media_player.discovered').name,
+    'Kitchen',
+  );
 
   const start = (speaker, layers, origin = base) =>
     fetch(`${base}/api/sleep/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: origin },
-      body: JSON.stringify({ speaker, countdown: 2, fade: 2, layers }),
+      body: JSON.stringify({
+        ...(Array.isArray(speaker) ? { speakers: speaker } : { speaker }),
+        countdown: 2,
+        fade: 2,
+        layers,
+      }),
     });
   const layers = [
     { path: 'sounds/rain/heavy-rain.mp3', volume: 0.5, swell: true },
@@ -95,17 +123,22 @@ test('renders stereo layers with a timed fade and sends the MP3 to both integrat
   );
   assert.equal((await start('media_player.other', layers)).status, 400);
 
-  for (const [index, player] of players.entries()) {
-    const response = await start(player.id, layers);
-    assert.equal(response.status, 202);
-    const { id } = await response.json();
-    assert.equal((await start(player.id, layers)).status, 409);
-    const job = await until(async () => {
-      const status = await fetch(`${base}/api/sleep/sessions/${id}`);
-      const result = await status.json();
-      return result.status === 'preparing' ? null : result;
-    });
-    assert.equal(job.status, 'playing');
+  const response = await start(
+    players.map(player => player.id),
+    layers,
+  );
+  assert.equal(response.status, 202);
+  const { id } = await response.json();
+  assert.equal((await start(players[0].id, layers)).status, 409);
+  const job = await until(async () => {
+    const status = await fetch(`${base}/api/sleep/sessions/${id}`);
+    const result = await status.json();
+    return result.status === 'preparing' ? null : result;
+  });
+  assert.equal(job.status, 'playing');
+  assert.equal(calls.length, 2);
+  for (const player of players) {
+    const index = calls.findIndex(call => call.body.entity_id === player.id);
     const call = calls[index];
     assert.equal(call.authorization, 'Bearer test-token');
     assert.equal(call.body.entity_id, player.id);
@@ -120,47 +153,35 @@ test('renders stereo layers with a timed fade and sends the MP3 to both integrat
       native ? call.body.media_content_id : call.body.media_id,
       `${base}/sleep-audio/${id}.mp3`,
     );
-
-    const file = join(audioDir, `${id}.mp3`);
-    const { stdout } = await run('ffprobe', [
-      '-v',
-      'error',
-      '-show_entries',
-      'stream=channels,duration,codec_name',
-      '-of',
-      'json',
-      file,
-    ]);
-    const [stream] = JSON.parse(stdout).streams;
-    assert.equal(stream.codec_name, 'mp3');
-    assert.equal(stream.channels, 2);
-    assert.ok(Math.abs(Number(stream.duration) - 4) < 0.1);
-    const pcm = await run(
-      'ffmpeg',
-      [
-        '-v',
-        'error',
-        '-i',
-        file,
-        '-ac',
-        '1',
-        '-ar',
-        '8000',
-        '-f',
-        's16le',
-        '-',
-      ],
-      { encoding: 'buffer' },
-    );
-    const rms = (startTime, endTime) => {
-      let power = 0;
-      for (let frame = startTime * 8000; frame < endTime * 8000; frame += 1) {
-        power += pcm.stdout.readInt16LE(frame * 2) ** 2;
-      }
-      return Math.sqrt(power / ((endTime - startTime) * 8000));
-    };
-    const full = rms(1, 1.5);
-    assert.ok(full > 30);
-    assert.ok(rms(3.8, 3.95) < full * 0.2);
   }
+
+  const file = join(audioDir, `${id}.mp3`);
+  const { stdout } = await run('ffprobe', [
+    '-v',
+    'error',
+    '-show_entries',
+    'stream=channels,duration,codec_name',
+    '-of',
+    'json',
+    file,
+  ]);
+  const [stream] = JSON.parse(stdout).streams;
+  assert.equal(stream.codec_name, 'mp3');
+  assert.equal(stream.channels, 2);
+  assert.ok(Math.abs(Number(stream.duration) - 4) < 0.1);
+  const pcm = await run(
+    'ffmpeg',
+    ['-v', 'error', '-i', file, '-ac', '1', '-ar', '8000', '-f', 's16le', '-'],
+    { encoding: 'buffer' },
+  );
+  const rms = (startTime, endTime) => {
+    let power = 0;
+    for (let frame = startTime * 8000; frame < endTime * 8000; frame += 1) {
+      power += pcm.stdout.readInt16LE(frame * 2) ** 2;
+    }
+    return Math.sqrt(power / ((endTime - startTime) * 8000));
+  };
+  const full = rms(1, 1.5);
+  assert.ok(full > 30);
+  assert.ok(rms(3.8, 3.95) < full * 0.2);
 });

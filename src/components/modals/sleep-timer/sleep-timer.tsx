@@ -9,9 +9,13 @@ import {
   ModalTitle,
 } from '@/components/modal';
 import { FADE_OUT } from '@/constants/events';
-import { sounds } from '@/data/sounds';
 import { dispatch } from '@/lib/event';
-import { useSettingsStore } from '@/stores/settings';
+import {
+  sendMix,
+  speakerRequest,
+  SpeakerRequestError,
+} from '@/lib/speaker-playback';
+import type { Speaker, SpeakerSession } from '@/lib/speaker-playback';
 import { useSleepTimerStore } from '@/stores/sleep-timer';
 import { useSoundStore } from '@/stores/sound';
 import { Timer } from './timer';
@@ -23,43 +27,10 @@ interface SleepTimerModalProps {
   show: boolean;
 }
 
-interface Speaker {
-  id: string;
-  name: string;
-}
-
-interface Session {
-  id: string;
-  status: 'preparing' | 'playing' | 'finished' | 'failed';
-  error?: string;
-}
-
 interface LocalTimer {
   deadline: number;
   fade: number;
   totalSeconds: number;
-}
-
-const api = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/sleep`;
-
-class SleepRequestError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
-
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(api + path, { cache: 'no-store', ...options });
-  const result = await response.json();
-  if (!response.ok)
-    throw new SleepRequestError(
-      result.error || 'Could not reach the sleep timer server',
-      response.status,
-    );
-  return result as T;
 }
 
 export function SleepTimerModal({ onClose, show }: SleepTimerModalProps) {
@@ -71,7 +42,7 @@ export function SleepTimerModal({ onClose, show }: SleepTimerModalProps) {
   const [fade, setFade] = useState('60');
   const [speaker, setSpeaker] = useState('');
   const [speakers, setSpeakers] = useState<Speaker[]>([]);
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<SpeakerSession | null>(null);
   const [localTimer, setLocalTimer] = useState<LocalTimer | null>(null);
   const [fadingUntil, setFadingUntil] = useState<number | null>(null);
   const [timeLeft, setTimeLeft] = useState(0);
@@ -88,8 +59,12 @@ export function SleepTimerModal({ onClose, show }: SleepTimerModalProps) {
   useEffect(() => {
     if (!show) return;
     const controller = new AbortController();
-    request<{ speakers: Speaker[] }>('/speakers', { signal: controller.signal })
-      .then(result => setSpeakers(result.speakers))
+    speakerRequest<{ speakers: Speaker[] }>('/speakers', {
+      signal: controller.signal,
+    })
+      .then(result =>
+        setSpeakers(result.speakers.filter(speaker => speaker.available)),
+      )
       .catch(() => {
         if (!controller.signal.aborted) setSpeakers([]);
       });
@@ -137,15 +112,18 @@ export function SleepTimerModal({ onClose, show }: SleepTimerModalProps) {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const updated = await request<Session>(`/sessions/${sessionId}`, {
-          signal: controller.signal,
-        });
+        const updated = await speakerRequest<SpeakerSession>(
+          `/sessions/${sessionId}`,
+          {
+            signal: controller.signal,
+          },
+        );
         if (controller.signal.aborted) return;
         setConnectionLost(false);
         setSession(updated);
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error instanceof SleepRequestError && error.status === 404) {
+        if (error instanceof SpeakerRequestError && error.status === 404) {
           setSession({ id: sessionId, status: 'failed', error: error.message });
           return;
         }
@@ -188,27 +166,9 @@ export function SleepTimerModal({ onClose, show }: SleepTimerModalProps) {
       return;
     }
 
-    const { globalVolume } = useSettingsStore.getState();
-    const layers = sounds.categories.flatMap(category =>
-      category.sounds.flatMap(sound => {
-        const layer = mixer.sounds[sound.id];
-        if (!layer?.isSelected) return [];
-        return [
-          {
-            path: sound.src.slice(sound.src.indexOf('/sounds/') + 1),
-            volume: layer.volume * globalVolume,
-            swell: layer.isOscillating,
-          },
-        ];
-      }),
-    );
     setPending(true);
     try {
-      const created = await request<Session>('/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ speaker, countdown, fade: fadeSeconds, layers }),
-      });
+      const created = await sendMix([speaker], countdown, fadeSeconds);
       mixer.pause();
       setConnectionLost(false);
       setSession(created);

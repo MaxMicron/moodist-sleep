@@ -1,0 +1,103 @@
+.trigger {
+  display: flex;
+  flex: none;
+  min-height: 45px;
+  padding: 0 10px;
+  justify-content: center;
+  align-items: center;
+  font-size: var(--font-sm);
+  color: var(--color-foreground);
+  cursor: pointer;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 100px;
+}
+
+.trigger:hover {
+  background: var(--color-surface-hover);
+}
+
+.trigger:focus-visible,
+.form :is(button, input):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  font-size: var(--font-sm);
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.form :is(input:not([type='checkbox']), .row button) {
+  min-width: 0;
+  min-height: 35px;
+  padding: 4px 8px;
+  color: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+}
+
+.form .row button {
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.form .row button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.groups,
+.list {
+  display: grid;
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.list {
+  padding: 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.speaker {
+  display: flex;
+  gap: 8px;
+  min-height: 36px;
+  align-items: center;
+  padding: 4px;
+}
+
+.speaker small {
+  display: block;
+  opacity: 0.8;
+}
+
+.timing {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.groupEditor input,
+.timing input {
+  width: 100%;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

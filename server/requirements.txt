@@ -1,0 +1,3 @@
+PyChromecast==14.1.1
+soco==0.33.0
+zeroconf==0.154.1
