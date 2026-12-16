@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -23,8 +23,14 @@ const streams = new Map();
 const targets = new Map();
 await mkdir(audioRoot, { recursive: true });
 for (const file of await readdir(audioRoot)) {
-  if (/^[\da-f-]{36}\.(?:mp3|tmp)$/.test(file)) {
-    await rm(join(audioRoot, file), { force: true });
+  if (!/^[\da-f-]{36}\.(?:mp3|tmp)$/.test(file)) continue;
+  const path = join(audioRoot, file);
+  try {
+    const info = await stat(path);
+    if (Date.now() - info.mtimeMs > 9 * 60 * 60_000)
+      await rm(path, { force: true });
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
   }
 }
 
@@ -189,8 +195,54 @@ function active(job) {
   );
 }
 
+async function volumeControl(request, response, speakers) {
+  if (request.method === 'GET') {
+    try {
+      reply(response, 200, { volumes: await speakerVolumes(speakers) });
+    } catch {
+      reply(response, 502, { error: 'Could not read the speaker volume.' });
+    }
+    return;
+  }
+  if (!sameOrigin(request)) {
+    reply(response, 403, {
+      error: 'Open the Moodist site directly to control a speaker',
+    });
+    return;
+  }
+  let input;
+  try {
+    input = await readJson(request);
+  } catch {
+    reply(response, 400, { error: 'Invalid volume request.' });
+    return;
+  }
+  const speaker = speakers.find(
+    speaker => speaker.id === input?.speaker && canSetVolume(speaker),
+  );
+  if (
+    !speaker ||
+    !Number.isInteger(input.level) ||
+    input.level < 0 ||
+    input.level > 100
+  ) {
+    reply(response, 400, {
+      error: 'Choose a supported speaker and a volume from 0 to 100.',
+    });
+    return;
+  }
+  try {
+    reply(response, 200, await setSpeakerVolume(speaker, input.level));
+  } catch {
+    reply(response, 502, {
+      error: 'The speaker did not accept the volume change.',
+    });
+  }
+  return;
+}
+
 const server = createServer(async (request, response) => {
-  const path = request.url;
+  const [path, query] = (request.url || '').split('?', 2);
   const method = request.method;
   if (method === 'GET' && path === '/api/sleep/speakers') {
     const speakers = await discoverSpeakers();
@@ -210,6 +262,23 @@ const server = createServer(async (request, response) => {
     if (!streams.get(live[1])?.add(response, method === 'HEAD')) {
       response.writeHead(410).end();
     }
+    return;
+  }
+  if (
+    path === '/api/sleep/speakers/volumes' &&
+    (method === 'GET' || method === 'POST')
+  ) {
+    const ids = new URLSearchParams(query).getAll('speaker');
+    if (!ids.length || ids.length > 12) {
+      reply(response, 400, { error: 'Choose up to 12 speakers.' });
+      return;
+    }
+    const speakers = await discoverSpeakers();
+    await volumeControl(
+      request,
+      response,
+      [...new Set(ids)].map(id => speakers.get(id)).filter(Boolean),
+    );
     return;
   }
   if (method === 'POST' && path === '/api/sleep/sessions') {
@@ -269,49 +338,7 @@ const server = createServer(async (request, response) => {
       reply(response, 409, { error: 'This speaker session has ended.' });
       return;
     }
-    const speakers = targets.get(job.id);
-    if (method === 'GET') {
-      try {
-        reply(response, 200, { volumes: await speakerVolumes(speakers) });
-      } catch {
-        reply(response, 502, { error: 'Could not read the speaker volume.' });
-      }
-      return;
-    }
-    if (!sameOrigin(request)) {
-      reply(response, 403, {
-        error: 'Open the Moodist site directly to control a speaker',
-      });
-      return;
-    }
-    let input;
-    try {
-      input = await readJson(request);
-    } catch {
-      reply(response, 400, { error: 'Invalid volume request.' });
-      return;
-    }
-    const speaker = speakers.find(
-      speaker => speaker.id === input?.speaker && canSetVolume(speaker),
-    );
-    if (
-      !speaker ||
-      !Number.isInteger(input.level) ||
-      input.level < 0 ||
-      input.level > 100
-    ) {
-      reply(response, 400, {
-        error: 'Choose a playing speaker and a volume from 0 to 100.',
-      });
-      return;
-    }
-    try {
-      reply(response, 200, await setSpeakerVolume(speaker, input.level));
-    } catch {
-      reply(response, 502, {
-        error: 'The speaker did not accept the volume change.',
-      });
-    }
+    await volumeControl(request, response, targets.get(job.id));
     return;
   }
   if (method === 'GET' && job) {

@@ -10,10 +10,9 @@ interface Volume {
   level: number;
 }
 
-export function SpeakerVolumes({ sessionId }: { sessionId: string }) {
+export function SpeakerVolumes({ endpoint }: { endpoint: string }) {
   const [volumes, setVolumes] = useState<Volume[]>([]);
   const [error, setError] = useState('');
-  const endpoint = `/sessions/${sessionId}/volumes`;
 
   useEffect(() => {
     const controller = new AbortController();

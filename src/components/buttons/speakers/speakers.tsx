@@ -179,6 +179,21 @@ export function SpeakerButton() {
   );
   const offline = selected.filter(id => !available.has(id)).length;
   const busy = sending || session?.status === 'preparing';
+  const volumeTargets = selected.filter(id =>
+    speakers.some(
+      speaker =>
+        speaker.id === id && speaker.available && speaker.via !== 'airplay',
+    ),
+  );
+  const volumeQuery = new URLSearchParams(
+    volumeTargets.map(id => ['speaker', id]),
+  ).toString();
+  const volumeEndpoint =
+    session?.status === 'playing'
+      ? `/sessions/${session.id}/volumes`
+      : volumeQuery
+        ? `/speakers/volumes?${volumeQuery}`
+        : null;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -220,8 +235,8 @@ export function SpeakerButton() {
             </ModalDescription>
           </div>
         </ModalHeader>
-        {open && session?.status === 'playing' && (
-          <SpeakerVolumes key={session.id} sessionId={session.id} />
+        {open && volumeEndpoint && (
+          <SpeakerVolumes key={volumeEndpoint} endpoint={volumeEndpoint} />
         )}
         <form className={styles.form} onSubmit={submit}>
           <div className={styles.row}>

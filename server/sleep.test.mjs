@@ -22,6 +22,11 @@ async function until(attempt) {
 test('renders an AirPlay mix, streams Sonos live, and changes speaker volume', async t => {
   const audioDir = await mkdtemp(join(tmpdir(), 'moodist-test-'));
   const callsFile = join(audioDir, 'calls.jsonl');
+  const previousTrack = join(
+    audioDir,
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.mp3',
+  );
+  await writeFile(previousTrack, 'retained audio');
   const players = [
     { id: 'sonos:room', name: 'Sonos', via: 'sonos' },
     { id: 'airplay:room', name: 'Bedroom', via: 'airplay' },
@@ -77,6 +82,13 @@ if (action === 'discover') {
   const { speakers } = await config.json();
   assert.equal(speakers.length, 3);
   assert.ok(speakers.every(speaker => speaker.available));
+  assert.equal(await readFile(previousTrack, 'utf8'), 'retained audio');
+  assert.deepEqual(
+    await (
+      await fetch(`${base}/api/sleep/speakers/volumes?speaker=sonos%3Aroom`)
+    ).json(),
+    { volumes: [{ id: 'sonos:room', name: 'Sonos', level: 33 }] },
+  );
 
   const start = (speaker, layers, origin = base) =>
     fetch(`${base}/api/sleep/sessions`, {
