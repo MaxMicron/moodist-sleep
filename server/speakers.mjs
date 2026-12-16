@@ -1,27 +1,15 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const script = fileURLToPath(new URL('./lan-speakers.py', import.meta.url));
 const audioBase = process.env.MOODIST_MEDIA_BASE_URL?.replace(/\/+$/, '');
-const homeAssistant = process.env.HA_URL?.replace(/\/+$/, '');
-const token = process.env.HA_TOKEN;
-const scanLan = process.env.MOODIST_LAN_DISCOVERY === '1';
-const configured = JSON.parse(process.env.MOODIST_SPEAKERS || '[]');
 
-for (const speaker of configured) {
-  if (
-    !/^media_player\.[a-z0-9_]+$/.test(speaker.id) ||
-    typeof speaker.name !== 'string' ||
-    !speaker.name.trim() ||
-    !['home-assistant', 'music-assistant'].includes(speaker.via)
-  )
-    throw new Error('Invalid speaker in MOODIST_SPEAKERS');
-}
-if ((configured.length || scanLan || (homeAssistant && token)) && !audioBase) {
-  throw new Error('Set MOODIST_MEDIA_BASE_URL for speaker playback');
-}
+let known = new Map();
+let scannedAt = 0;
+let scan;
 
 async function helper(args) {
   const { stdout, stderr } = await run('python3', [script, ...args], {
@@ -31,129 +19,78 @@ async function helper(args) {
   return JSON.parse(stdout);
 }
 
-async function ha(path, options = {}) {
-  const response = await fetch(`${homeAssistant}/api/${path}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    signal: AbortSignal.timeout(8_000),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error(`Home Assistant returned HTTP ${response.status}`);
-  }
-  return response.json();
-}
-
-async function discoverHa() {
-  if (!homeAssistant || !token) return [];
-  const states = await ha('states');
-  return states
-    .filter(
-      ({ entity_id, state, attributes }) =>
-        entity_id.startsWith('media_player.') &&
-        state !== 'unavailable' &&
-        state !== 'unknown' &&
-        attributes.supported_features & 512 &&
-        attributes.device_class !== 'tv',
-    )
-    .map(({ entity_id, attributes }) => ({
-      id: entity_id,
-      name: attributes.friendly_name || entity_id,
-      via: 'home-assistant',
-      group: (attributes.group_members?.length || 0) > 1,
-    }));
-}
-
-let known = new Map();
-let scannedAt = 0;
-let scan;
-
 export async function discoverSpeakers() {
   if (Date.now() - scannedAt < 8_000) return known;
   if (!scan) {
-    scan = (async () => {
-      const discovered = await Promise.allSettled([
-        scanLan ? helper(['discover']) : [],
-        discoverHa(),
-      ]);
-      const entries = [...configured];
-      for (const result of discovered) {
-        if (result.status === 'fulfilled') entries.push(...result.value);
-        else console.warn('Speaker discovery:', result.reason.message);
-      }
-      const merged = new Map(entries.map(speaker => [speaker.id, speaker]));
-      for (const speaker of configured) {
-        merged.set(speaker.id, { ...merged.get(speaker.id), ...speaker });
-      }
-      const playableNames = new Set(
-        [...merged.values()]
-          .filter(speaker => speaker.available !== false)
-          .map(speaker => speaker.name.trim().toLowerCase()),
-      );
-      known = new Map(
-        [...merged].filter(
-          ([, speaker]) =>
-            speaker.available !== false ||
-            !playableNames.has(speaker.name.trim().toLowerCase()),
-        ),
-      );
-      scannedAt = Date.now();
-      return known;
-    })().finally(() => {
-      scan = undefined;
-    });
+    scan = helper(['discover'])
+      .then(speakers => {
+        known = new Map(speakers.map(speaker => [speaker.id, speaker]));
+        scannedAt = Date.now();
+        return known;
+      })
+      .catch(error => {
+        console.warn('Speaker discovery:', error.message);
+        return new Map();
+      })
+      .finally(() => {
+        scan = undefined;
+      });
   }
   return scan;
 }
 
-export async function playSpeakers(speakers, id) {
-  const url = `${audioBase}/sleep-audio/${id}.mp3`;
-  const native = speakers.filter(speaker =>
-    ['cast', 'sonos'].includes(speaker.via),
-  );
-  const bridged = speakers.filter(speaker => !native.includes(speaker));
-  const bridgePlay = bridged.map(async speaker => {
-    try {
-      const musicAssistant = speaker.via === 'music-assistant';
-      await ha(
-        musicAssistant
-          ? 'services/music_assistant/play_media'
-          : 'services/media_player/play_media',
-        {
-          method: 'POST',
-          body: JSON.stringify(
-            musicAssistant
-              ? {
-                  entity_id: speaker.id,
-                  media_id: url,
-                  media_type: 'track',
-                  enqueue: 'replace',
-                  radio_mode: false,
-                }
-              : {
-                  entity_id: speaker.id,
-                  media_content_id: url,
-                  media_content_type: 'audio/mpeg',
-                },
-          ),
-        },
-      );
-      return [];
-    } catch (error) {
-      console.warn('Speaker playback:', speaker.name, error.message);
-      return [speaker.id];
-    }
+export function speakerAvailable(speaker) {
+  return Boolean(speaker && (speaker.via === 'airplay' || audioBase));
+}
+
+function startAirPlay(speaker, file, duration) {
+  return new Promise(resolve => {
+    const player = spawn(
+      'python3',
+      [script, 'airplay', JSON.stringify(speaker), file],
+      {
+        stdio: ['ignore', 'pipe', 'inherit'],
+        timeout: (duration + 35) * 1000,
+      },
+    );
+    const lines = createInterface({ input: player.stdout });
+    const connectDeadline = setTimeout(() => {
+      player.kill();
+      resolve(false);
+    }, 22_000);
+    lines.on('line', line => {
+      if (line !== 'playing') return;
+      clearTimeout(connectDeadline);
+      resolve(true);
+    });
+    player.once('error', error => {
+      clearTimeout(connectDeadline);
+      console.warn('AirPlay:', speaker.name, error.message);
+      resolve(false);
+    });
+    player.once('exit', status => {
+      clearTimeout(connectDeadline);
+      if (status !== 0)
+        console.warn('AirPlay stream ended with an error:', speaker.name);
+      resolve(false);
+    });
   });
-  const nativePlay = native.length
+}
+
+export async function playSpeakers(speakers, id, file, duration) {
+  const native = speakers.filter(speaker => speaker.via !== 'airplay');
+  const airPlay = speakers.filter(speaker => speaker.via === 'airplay');
+  const url = `${audioBase}/sleep-audio/${id}.mp3`;
+  const network = native.length
     ? helper(['play', JSON.stringify(native), url]).catch(error => {
         console.warn('LAN speaker playback:', error.message);
         return native.map(speaker => speaker.id);
       })
     : [];
-  const failed = (await Promise.all([nativePlay, ...bridgePlay])).flat();
+  const streams = airPlay.map(async speaker =>
+    (await startAirPlay(speaker, file, duration)) ? [] : [speaker.id],
+  );
+  const failed = (await Promise.all([network, ...streams])).flat();
   return speakers
     .filter(speaker => failed.includes(speaker.id))
     .map(speaker => speaker.name);

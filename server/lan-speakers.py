@@ -1,18 +1,23 @@
-"""Discover and control local speakers using their supported protocols."""
+"""Discover and control speakers on the same LAN."""
 
+import asyncio
 import json
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from uuid import UUID
+from xml.etree import ElementTree
 
+import pyatv
 import pychromecast
+import requests
 import soco
+from pyatv.const import Protocol
 from pychromecast.discovery import CastBrowser, SimpleCastListener
-from zeroconf import IPVersion, ServiceBrowser, Zeroconf
+from zeroconf import IPVersion, Zeroconf
 
-AIRPLAY_SERVICE = "_airplay._tcp.local."
+UPNP = "{urn:schemas-upnp-org:device-1-0}"
 
 
 def discover_cast():
@@ -21,7 +26,6 @@ def discover_cast():
         browser.start_discovery()
         try:
             time.sleep(3)
-            devices = list(browser.devices.values())
             return [
                 {
                     "id": f"cast:{device.uuid}",
@@ -32,44 +36,56 @@ def discover_cast():
                     "model": device.model_name,
                     "group": device.cast_type == "group" or device.model_name == "Google Cast Group",
                 }
-                for device in devices
+                for device in list(browser.devices.values())
             ]
         finally:
             browser.stop_discovery()
 
 
+def sonos_at(address):
+    try:
+        response = requests.get(f"http://{address}:1400/xml/device_description.xml", timeout=1.5)
+        response.raise_for_status()
+        device = ElementTree.fromstring(response.content).find(f"{UPNP}device")
+        if device is None or "sonos" not in (device.findtext(f"{UPNP}manufacturer") or "").lower():
+            return None
+        uid = (device.findtext(f"{UPNP}UDN") or "").removeprefix("uuid:")
+        name = device.findtext(f"{UPNP}roomName")
+        if not uid or not name:
+            return None
+        return {"id": f"sonos:{uid}", "name": name, "via": "sonos", "host": address}
+    except (requests.RequestException, ElementTree.ParseError):
+        return None
+
+
 def discover_sonos():
-    found = []
-    for speaker in soco.discover(timeout=3) or ():
-        try:
-            found.append({
-                "id": f"sonos:{speaker.uid}",
-                "name": speaker.player_name,
-                "via": "sonos",
-                "host": speaker.ip_address,
-            })
-        except Exception as error:
-            print(f"Sonos player unavailable: {error}", file=sys.stderr)
-    return found
+    return [
+        device
+        for speaker in soco.discover(timeout=3) or ()
+        if (device := sonos_at(speaker.ip_address))
+    ]
+
+
+async def scan_airplay(hosts=None):
+    return await pyatv.scan(
+        asyncio.get_running_loop(),
+        timeout=3,
+        hosts=hosts,
+        protocol=Protocol.RAOP,
+    )
 
 
 def discover_airplay():
-    found = {}
-    with Zeroconf(ip_version=IPVersion.V4Only) as zeroconf:
-        def update(zeroconf, service_type, name, state_change):
-            found[name] = {
-                "id": f"airplay:{name}",
-                "name": name.removesuffix("." + AIRPLAY_SERVICE),
-                "via": "airplay",
-                "available": False,
-            }
-
-        browser = ServiceBrowser(zeroconf, AIRPLAY_SERVICE, handlers=[update])
-        try:
-            time.sleep(3)
-        finally:
-            browser.cancel()
-    return list(found.values())
+    devices = asyncio.run(scan_airplay())
+    return [
+        {
+            "id": f"airplay:{device.identifier}",
+            "name": device.name,
+            "via": "airplay",
+            "host": str(device.address),
+        }
+        for device in devices if device.identifier
+    ]
 
 
 def discover():
@@ -81,7 +97,15 @@ def discover():
                 results.extend(future.result())
             except Exception as error:
                 print(f"Speaker discovery failed: {error}", file=sys.stderr)
-    return results
+
+    # The Sonos direct HTTP API may be reachable when its SSDP advertisements are not.
+    # Reuse the addresses actually discovered by AirPlay instead of scanning the subnet.
+    sonos_hosts = {device["host"] for device in results if device["via"] == "sonos"}
+    fallback_hosts = {device["host"] for device in results if device["via"] == "airplay"} - sonos_hosts
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        results.extend(device for device in pool.map(sonos_at, fallback_hosts) if device)
+    sonos_hosts.update(device["host"] for device in results if device["via"] == "sonos")
+    return [device for device in results if device["via"] != "airplay" or device["host"] not in sonos_hosts]
 
 
 def play(devices, url):
@@ -125,9 +149,29 @@ def play(devices, url):
         return [device_id for device_id in pool.map(dispatch, devices) if device_id]
 
 
+async def stream_airplay(device, file):
+    identifier = device["id"].split(":", 1)[1]
+    configs = await scan_airplay([device["host"]])
+    config = next((item for item in configs if identifier in item.all_identifiers), None)
+    if config is None:
+        raise RuntimeError("AirPlay receiver is no longer available")
+    player = await pyatv.connect(config, asyncio.get_running_loop(), protocol=Protocol.RAOP)
+    try:
+        stream = asyncio.create_task(player.stream.stream_file(file))
+        done, _ = await asyncio.wait([stream], timeout=4)
+        if done:
+            await stream
+        print("playing", flush=True)
+        await stream
+    finally:
+        for task in player.close():
+            await task
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "discover":
         print(json.dumps(discover()))
-    else:
-        devices = json.loads(sys.argv[2])
-        print(json.dumps(play(devices, sys.argv[3])))
+    elif sys.argv[1] == "play":
+        print(json.dumps(play(json.loads(sys.argv[2]), sys.argv[3])))
+    elif sys.argv[1] == "airplay":
+        asyncio.run(stream_airplay(json.loads(sys.argv[2]), sys.argv[3]))

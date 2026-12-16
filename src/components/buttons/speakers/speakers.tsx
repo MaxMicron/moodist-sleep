@@ -28,9 +28,7 @@ const storageKey = 'moodist-speaker-groups';
 const labels: Record<Speaker['via'], string> = {
   cast: 'Google Cast',
   sonos: 'Sonos',
-  airplay: 'AirPlay · requires Music Assistant',
-  'home-assistant': 'Home Assistant',
-  'music-assistant': 'Music Assistant',
+  airplay: 'AirPlay',
 };
 
 export function SpeakerButton() {

@@ -33,22 +33,25 @@ The speaker popup includes the playback time and fade length. The timer begins w
 
 ## Self-host on Unraid or another Linux Docker host
 
-Clone the fork, copy `.env.example` to `.env`, and edit `MOODIST_MEDIA_BASE_URL` to use your server's LAN IP and web port. Run `docker compose up --build -d` and open that address. Port 8080 is the default. To enable direct discovery, leave `MOODIST_LAN_DISCOVERY=1` as shown in the example. The containers use host networking so discovery can receive the network's multicast traffic, and the mixer API listens on loopback. Speakers must be able to reach the advertised audio URL. Moodist is intended for a trusted LAN.
+Moodist runs as one Docker container with the web app, audio renderer, speaker discovery, and playback drivers included. Use host networking on Linux so Moodist can receive local speaker advertisements. Set `MOODIST_MEDIA_BASE_URL` to your server's LAN IP and web port so Sonos and Cast receivers can fetch the generated audio.
+
+```sh
+docker build -t moodist:local .
+docker run -d --name Moodist --restart unless-stopped --network host \
+  -e MOODIST_MEDIA_BASE_URL=http://192.168.1.10:8080 \
+  -v moodist-audio:/audio moodist:local
+```
+
+Change the example IP to your server's address, then open that URL. With Compose, copy `.env.example` to `.env`, edit the IP, and run `docker compose up --build -d`. The default web port is 8080. Set `MOODIST_WEB_PORT` if you need a different one, and use the same port in `MOODIST_MEDIA_BASE_URL`.
 
 | Speakers | Discovery and playback |
 | --- | --- |
-| Sonos | Direct discovery and playback. Moodist uses the coordinator for rooms already grouped in Sonos. |
-| Google Cast, Nest, and Google Home | Direct discovery and playback, including existing Google Cast groups. |
-| HomePod and other AirPlay speakers | Detected on the LAN. Set up [Music Assistant’s AirPlay provider](https://www.music-assistant.io/player-support/airplay/) and connect Music Assistant to [Home Assistant](https://www.home-assistant.io/integrations/music_assistant/) to send audio. |
-| Amazon Echo | Available through Music Assistant’s [experimental Alexa provider](https://www.music-assistant.io/player-support/alexa/) via Home Assistant. This provider requires a custom Alexa skill and HTTPS. |
+| Sonos | Moodist sends audio directly using the Sonos LAN API. A Sonos discovered through AirPlay is matched to its local Sonos API where available. |
+| Google Cast, Nest, and Google Home | Discovered and played to directly, including pre-existing Cast groups. |
+| HomePod and compatible AirPlay speakers | Moodist streams audio directly. Receivers that require account pairing or a password may reject playback. |
+| Amazon Echo | Echo devices do not offer a generic LAN audio receiver for this standalone container. |
 
-To discover bridge players, set `HA_URL` and `HA_TOKEN` in `.env` using a Home Assistant long-lived access token. Keep that token on your server. Moodist adds available Home Assistant audio players that support media playback. For a specific player that needs Music Assistant's queue handling, add its entity to `MOODIST_SPEAKERS` with `via: "music-assistant"`; see the example. Use Music Assistant 2.10.3 or newer for direct audio URLs.
-
-For Music Assistant players, turn off **Autoplay** and **Repeat** on the target queue so it returns to silence at the end. Moodist replaces that speaker's queue with the sleep mix. To stop early, use the speaker controls in Home Assistant, Music Assistant, or the speaker’s own app.
-
-Run `docker compose up --build -d` after editing `.env`. Keep Moodist on your trusted home network. If you set up Alexa, follow its provider instructions to expose the Alexa bridge and required Music Assistant streaming endpoint. Moodist itself can stay on the LAN.
-
-To verify your setup, select two ambient sounds, set a one-minute timer with a ten-second fade, and start it on one speaker. Close the page once the job has been accepted. Listen for both layers, the fade, and silence after the track. For logs, run `docker compose logs sleep moodist`.
+To verify your setup, select two ambient sounds, set one minute of playback and a ten-second fade, and send the mix. To stop early, use your speaker's controls. For logs, run `docker logs Moodist`.
 
 ## Contributing
 

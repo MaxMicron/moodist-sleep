@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,59 +19,43 @@ async function until(attempt) {
   throw new Error('Timed out waiting for the session');
 }
 
-test('renders stereo layers with a timed fade and sends the MP3 to both integrations', async t => {
-  const calls = [];
-  const homeAssistant = createServer(async (request, response) => {
-    if (request.url === '/api/states') {
-      response.end(
-        JSON.stringify([
-          {
-            entity_id: 'media_player.discovered',
-            state: 'idle',
-            attributes: { friendly_name: 'Kitchen', supported_features: 512 },
-          },
-          {
-            entity_id: 'media_player.offline',
-            state: 'unavailable',
-            attributes: { supported_features: 512 },
-          },
-        ]),
-      );
-      return;
-    }
-    const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
-    calls.push({
-      url: request.url,
-      authorization: request.headers.authorization,
-      body: JSON.parse(Buffer.concat(chunks)),
-    });
-    response.end('[]');
-  });
-  await new Promise(resolve => homeAssistant.listen(0, '127.0.0.1', resolve));
-  t.after(() => homeAssistant.close());
-
+test('discovers local speakers and sends one timed mix to Sonos and AirPlay', async t => {
   const audioDir = await mkdtemp(join(tmpdir(), 'moodist-test-'));
+  const callsFile = join(audioDir, 'calls.jsonl');
+  const players = [
+    { id: 'sonos:room', name: 'Sonos', via: 'sonos' },
+    { id: 'airplay:room', name: 'Bedroom', via: 'airplay' },
+  ];
+  const adapter = join(audioDir, 'python3');
+  await writeFile(
+    adapter,
+    `#!${process.execPath}
+const fs = require('node:fs');
+const [, , , action, payload, media] = process.argv;
+if (action === 'discover') {
+  console.log(process.env.TEST_SPEAKERS);
+} else {
+  fs.appendFileSync(process.env.TEST_SPEAKER_CALLS, JSON.stringify({ action, devices: JSON.parse(payload), media }) + String.fromCharCode(10));
+  console.log(action === 'airplay' ? 'playing' : '[]');
+}
+`,
+    { mode: 0o700 },
+  );
   const testPort = createServer();
   await new Promise(resolve => testPort.listen(0, '127.0.0.1', resolve));
   const { port } = testPort.address();
   await new Promise(resolve => testPort.close(resolve));
   const base = `http://127.0.0.1:${port}`;
-  const players = [
-    { id: 'media_player.sonos', name: 'Sonos', via: 'home-assistant' },
-    { id: 'media_player.homepod', name: 'HomePod', via: 'music-assistant' },
-  ];
   const server = spawn(process.execPath, ['server/sleep.mjs'], {
     stdio: ['ignore', 'ignore', 'inherit'],
     env: {
       ...process.env,
       MOODIST_API_PORT: String(port),
-      MOODIST_LAN_DISCOVERY: '0',
       MOODIST_AUDIO_DIR: audioDir,
       MOODIST_MEDIA_BASE_URL: base,
-      MOODIST_SPEAKERS: JSON.stringify(players),
-      HA_URL: `http://127.0.0.1:${homeAssistant.address().port}`,
-      HA_TOKEN: 'test-token',
+      PATH: `${audioDir}:${process.env.PATH}`,
+      TEST_SPEAKERS: JSON.stringify(players),
+      TEST_SPEAKER_CALLS: callsFile,
     },
   });
   t.after(async () => {
@@ -88,11 +72,8 @@ test('renders stereo layers with a timed fade and sends the MP3 to both integrat
     fetch(`${base}/api/sleep/speakers`).catch(() => null),
   );
   const { speakers } = await config.json();
-  assert.equal(speakers.length, 3);
-  assert.equal(
-    speakers.find(speaker => speaker.id === 'media_player.discovered').name,
-    'Kitchen',
-  );
+  assert.equal(speakers.length, 2);
+  assert.ok(speakers.every(speaker => speaker.available));
 
   const start = (speaker, layers, origin = base) =>
     fetch(`${base}/api/sleep/sessions`, {
@@ -136,24 +117,17 @@ test('renders stereo layers with a timed fade and sends the MP3 to both integrat
     return result.status === 'preparing' ? null : result;
   });
   assert.equal(job.status, 'playing');
+  const calls = (await readFile(callsFile, 'utf8'))
+    .trim()
+    .split('\n')
+    .map(JSON.parse);
   assert.equal(calls.length, 2);
-  for (const player of players) {
-    const index = calls.findIndex(call => call.body.entity_id === player.id);
-    const call = calls[index];
-    assert.equal(call.authorization, 'Bearer test-token');
-    assert.equal(call.body.entity_id, player.id);
-    const native = player.via === 'home-assistant';
-    assert.equal(
-      call.url,
-      native
-        ? '/api/services/media_player/play_media'
-        : '/api/services/music_assistant/play_media',
-    );
-    assert.equal(
-      native ? call.body.media_content_id : call.body.media_id,
-      `${base}/sleep-audio/${id}.mp3`,
-    );
-  }
+  const native = calls.find(call => call.action === 'play');
+  const airplay = calls.find(call => call.action === 'airplay');
+  assert.equal(native.devices[0].id, players[0].id);
+  assert.equal(native.media, `${base}/sleep-audio/${id}.mp3`);
+  assert.equal(airplay.devices.id, players[1].id);
+  assert.equal(airplay.media, join(audioDir, `${id}.mp3`));
 
   const file = join(audioDir, `${id}.mp3`);
   const { stdout } = await run('ffprobe', [

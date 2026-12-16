@@ -18,17 +18,33 @@ COPY . .
 # Build the app
 RUN pnpm run build
 
-FROM docker.io/caddy:latest
+FROM docker.io/caddy:2-alpine AS caddy
+
+FROM docker.io/node:24-bookworm-slim
 
 LABEL org.opencontainers.image.title="Moodist" \
-      org.opencontainers.image.description="Ambient sounds for focus and calm" \
-      org.opencontainers.image.source="https://github.com/remvze/moodist" \
-      org.opencontainers.image.url="https://moodist.mvze.net/" \
-      org.opencontainers.image.documentation="https://github.com/remvze/moodist" \
-      org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.vendor="remvze"
+      org.opencontainers.image.description="Ambient sound mixing and LAN speaker playback" \
+      org.opencontainers.image.source="https://github.com/MaxMicron/moodist-sleep" \
+      org.opencontainers.image.licenses="MIT"
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg python3-venv tini \
+    && python3 -m venv /opt/moodist \
+    && rm -rf /var/lib/apt/lists/*
+ENV PATH="/opt/moodist/bin:${PATH}" \
+    MOODIST_API_BIND=127.0.0.1 \
+    MOODIST_API_PORT=18090 \
+    MOODIST_API_UPSTREAM=127.0.0.1:18090
+WORKDIR /app
+
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
+COPY server/requirements.txt ./server/
+RUN pip install --no-cache-dir -r server/requirements.txt
+COPY server/mix.mjs server/sleep.mjs server/speakers.mjs server/lan-speakers.py server/run.mjs ./server/
 COPY ./Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /var/www/html
+ENV MOODIST_PUBLIC_DIR=/var/www/html
 
 EXPOSE 8080
+ENTRYPOINT ["/usr/bin/tini", "-g", "--"]
+CMD ["node", "server/run.mjs"]

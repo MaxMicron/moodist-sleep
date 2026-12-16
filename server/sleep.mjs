@@ -4,7 +4,11 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 
 import { listSoundFiles, renderMix } from './mix.mjs';
-import { discoverSpeakers, playSpeakers } from './speakers.mjs';
+import {
+  discoverSpeakers,
+  playSpeakers,
+  speakerAvailable,
+} from './speakers.mjs';
 
 const audioRoot = resolve(process.env.MOODIST_AUDIO_DIR || '/audio');
 const sounds = await listSoundFiles(
@@ -99,7 +103,12 @@ async function startSession(job, speakers, options) {
     await renderMix({ ...options, output: temporary });
     await rename(temporary, output);
     rendered = true;
-    const failed = await playSpeakers(speakers, job.id);
+    const failed = await playSpeakers(
+      speakers,
+      job.id,
+      output,
+      options.countdown + options.fade,
+    );
     if (failed.length === speakers.length) {
       throw new Error(`Playback failed on ${failed.join(', ')}`);
     }
@@ -143,15 +152,13 @@ const server = createServer(async (request, response) => {
   if (method === 'GET' && path === '/api/sleep/speakers') {
     const speakers = await discoverSpeakers();
     reply(response, 200, {
-      speakers: [...speakers.values()].map(
-        ({ id, name, via, group, available }) => ({
-          id,
-          name,
-          via,
-          group: Boolean(group),
-          available: available !== false,
-        }),
-      ),
+      speakers: [...speakers.values()].map(speaker => ({
+        id: speaker.id,
+        name: speaker.name,
+        via: speaker.via,
+        group: Boolean(speaker.group),
+        available: speakerAvailable(speaker),
+      })),
     });
     return;
   }
@@ -181,7 +188,7 @@ const server = createServer(async (request, response) => {
     }
     const known = await discoverSpeakers();
     const speakers = options.ids.map(id => known.get(id));
-    if (speakers.some(speaker => !speaker || speaker.available === false)) {
+    if (speakers.some(speaker => !speakerAvailable(speaker))) {
       reply(response, 400, {
         error: 'A selected speaker is unavailable. Refresh the speaker list.',
       });

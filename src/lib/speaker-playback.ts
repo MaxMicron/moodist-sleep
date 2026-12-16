@@ -5,7 +5,7 @@ import { useSoundStore } from '@/stores/sound';
 export interface Speaker {
   id: string;
   name: string;
-  via: 'cast' | 'sonos' | 'airplay' | 'home-assistant' | 'music-assistant';
+  via: 'cast' | 'sonos' | 'airplay';
   group: boolean;
   available: boolean;
 }
