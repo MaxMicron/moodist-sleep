@@ -1,13 +1,63 @@
 import { useEffect, useState } from 'react';
 import { BiMusic } from 'react-icons/bi/index';
-import { Category } from '@/components/categories/category';
+import { sounds as catalog } from '@/data/sounds';
 import { useSoundStore } from '@/stores/sound';
 import styles from './library.module.css';
 
 const api = '/api/sleep/library';
-type Items = Record<string, string>;
-export function Library() {
-  const [items, setItems] = useState<Items>({});
+export type Items = Record<string, { label: string; category: string }>;
+export function withUploads(items: Items) {
+  return catalog.categories.map(category => ({
+    ...category,
+    sounds: [
+      ...Object.entries(items)
+        .filter(([, item]) => item.category === category.id)
+        .map(([key, item]) => ({
+          id: 'custom-' + key,
+          label: item.label,
+          src: '/sounds/custom/' + key + '.mp3',
+          icon: <BiMusic />,
+        })),
+      ...category.sounds,
+    ],
+  }));
+}
+export function Library({
+  items,
+  setItems,
+}: {
+  items: Items;
+  setItems: (items: Items) => void;
+}) {
+  const [category, setCategory] = useState('');
+  const options = catalog.categories.map(c => (
+    <option key={c.id} value={c.id}>
+      {c.title}
+    </option>
+  ));
+  async function move(id: string, target: string) {
+    setBusy(true);
+    try {
+      const r = await fetch(
+        api + '/move?' + new URLSearchParams({ id, category: target }),
+        { method: 'POST', headers: { 'X-Moodist': 'library' } },
+      );
+      const result = await r.json();
+      if (!r.ok) throw new Error(result.error);
+      install(result.items);
+      setStatus(
+        'Moved ' +
+          items[id].label +
+          ' to ' +
+          catalog.categories.find(c => c.id === target)?.title +
+          '.',
+      );
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : 'Could not move sound.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
@@ -61,7 +111,7 @@ export function Library() {
           api +
             (restore
               ? '/restore'
-              : '/upload?name=' + encodeURIComponent(label)),
+              : '/upload?' + new URLSearchParams({ name: label, category })),
           { method: 'POST', headers: { 'X-Moodist': 'library' }, body: file },
         );
         const result = await response.json();
@@ -81,34 +131,44 @@ export function Library() {
       setBusy(false);
     }
   }
-  const sounds = Object.entries(items).map(([key, label]) => ({
-    id: 'custom-' + key,
-    label,
-    src: '/sounds/custom/' + key + '.mp3',
-    icon: <BiMusic />,
-  }));
   return (
     <section className={styles.library}>
       <details>
-        <summary>Custom sounds · Upload &amp; backup ({sounds.length})</summary>
+        <summary>
+          Custom sounds · Upload &amp; backup ({Object.keys(items).length})
+        </summary>
         <p>
           Choose audio files up to 100 MB and 30 minutes each. The library holds
           up to 100 sounds or 512 MB. Anyone with access to Moodist can listen
           and download.
         </p>
-        <input
-          type="text"
-          aria-label="Custom sound name"
-          placeholder="Optional name for one sound"
-          maxLength={100}
-          value={name}
-          onChange={event => setName(event.target.value)}
-        />
         <div>
-          <label>
+          <select
+            aria-label="Upload category"
+            value={category}
+            disabled={busy}
+            onChange={e => setCategory(e.target.value)}
+          >
+            <option value="" disabled>
+              Choose a category
+            </option>
+            {options}
+          </select>
+          <input
+            disabled={busy}
+            type="text"
+            aria-label="Custom sound name"
+            placeholder="Optional name for one sound"
+            maxLength={100}
+            value={name}
+            onChange={event => setName(event.target.value)}
+          />
+        </div>
+        <div>
+          <label aria-disabled={busy || !category}>
             Upload sounds
             <input
-              disabled={busy}
+              disabled={busy || !category}
               type="file"
               multiple
               accept=".mp3,.wav,.flac,.ogg,.m4a,.aac,.webm"
@@ -134,16 +194,26 @@ export function Library() {
             />
           </label>
         </div>
+        {Object.keys(items).length > 0 && (
+          <details className={styles.manage}>
+            <summary>Move uploaded sounds</summary>
+            {Object.entries(items).map(([id, item]) => (
+              <div key={id}>
+                <span>{item.label}</span>
+                <select
+                  disabled={busy}
+                  value={item.category}
+                  aria-label={'Category for ' + item.label}
+                  onChange={e => void move(id, e.target.value)}
+                >
+                  {options}
+                </select>
+              </div>
+            ))}
+          </details>
+        )}
         <p role="status">{status}</p>
       </details>
-      {sounds.length > 0 && (
-        <Category
-          title="My sounds"
-          id="custom"
-          icon={<BiMusic />}
-          sounds={sounds}
-        />
-      )}
     </section>
   );
 }

@@ -17,6 +17,10 @@ export async function createLibrary(audioRoot, sounds, reply, sameOrigin) {
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;
     }
+    for (const [id, value] of Object.entries(items)) {
+      if (typeof value === 'string')
+        items[id] = { label: value, category: 'nature' };
+    }
     for (const key of Object.keys(items))
       sounds.set('sounds/custom/' + key + '.mp3', join(root, key + '.mp3'));
   }
@@ -30,7 +34,7 @@ export async function createLibrary(audioRoot, sounds, reply, sameOrigin) {
       !backup &&
       !(
         request.method === 'POST' &&
-        ['upload', 'restore'].includes(action) &&
+        ['upload', 'restore', 'move'].includes(action) &&
         sameOrigin(request) &&
         request.headers['x-moodist'] === 'library'
       )
@@ -49,7 +53,7 @@ export async function createLibrary(audioRoot, sounds, reply, sameOrigin) {
         0,
         100,
       );
-      if (!backup) {
+      if (!backup && action !== 'move') {
         const limit = (action === 'upload' ? 100 : 514) * 1024 ** 2;
         if (Number(request.headers['content-length']) > limit)
           return reply(response, 413, {
@@ -77,6 +81,8 @@ export async function createLibrary(audioRoot, sounds, reply, sameOrigin) {
           action,
           file,
           name,
+          new URLSearchParams(query).get('category') ?? '',
+          new URLSearchParams(query).get('id') ?? '',
         ],
         { timeout: action === 'restore' ? 900000 : 200000 },
       );
@@ -96,9 +102,11 @@ export async function createLibrary(audioRoot, sounds, reply, sameOrigin) {
       if (!response.headersSent)
         reply(response, 400, {
           error:
-            action === 'restore'
-              ? 'Restore failed. Use an unmodified Moodist ZIP and check library space.'
-              : 'Could not process file. Check format, duration and library space.',
+            action === 'move'
+              ? 'Unable to move this sound.'
+              : action === 'restore'
+                ? 'Restore failed. Use an unmodified Moodist ZIP and check library space.'
+                : 'Could not process file. Check format, duration and library space.',
         });
     } finally {
       busy = false;

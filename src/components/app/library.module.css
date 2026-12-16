@@ -47,3 +47,24 @@
   height: 100%;
   cursor: pointer;
 }
+.library select {
+  color: inherit;
+  background: var(--color-surface);
+  padding: 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 10px;
+  max-width: 100%;
+}
+.library label[aria-disabled='true'] {
+  opacity: 0.5;
+}
+.library .manage {
+  margin-top: 12px;
+  max-height: 280px;
+  overflow: auto;
+}
+.library .manage div {
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}

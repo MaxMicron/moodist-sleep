@@ -1,4 +1,4 @@
-import { useMemo, useEffect } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { BiSolidHeart } from 'react-icons/bi/index';
 import { Howler } from 'howler';
@@ -15,17 +15,17 @@ import { Toolbar } from '@/components/toolbar';
 import { SnackbarProvider } from '@/contexts/snackbar';
 import { MediaControls } from '@/components/media-controls';
 
-import { sounds } from '@/data/sounds';
 import { FADE_OUT } from '@/constants/events';
 
 import type { Sound } from '@/data/types';
 import { subscribe } from '@/lib/event';
 
 import { bindScene } from '@/lib/scene';
-import { Library } from './library';
+import { Library, withUploads, type Items } from './library';
 export function App() {
   useEffect(bindScene, []);
-  const categories = useMemo(() => sounds.categories, []);
+  const [items, setItems] = useState<Items>({});
+  const categories = useMemo(() => withUploads(items), [items]);
 
   const favorites = useSoundStore(useShallow(state => state.getFavorites()));
   const pause = useSoundStore(state => state.pause);
@@ -97,13 +97,13 @@ export function App() {
         <Container>
           <div id="app" />
           <Buttons />
-          <Library />
+          <Library items={items} setItems={setItems} />
           <Categories categories={allCategories} />
         </Container>
 
         <Toolbar />
         <SharedModal />
-        <SoundSearch />
+        <SoundSearch categories={categories} />
       </StoreConsumer>
     </SnackbarProvider>
   );

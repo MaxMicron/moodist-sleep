@@ -3,7 +3,7 @@ import { Command } from 'cmdk';
 import { BiCheck, BiSearch } from 'react-icons/bi/index';
 
 import { OPEN_SOUND_SEARCH } from '@/constants/events';
-import { sounds as soundCatalog } from '@/data/sounds';
+import type { Categories } from '@/data/types';
 import { useCloseListener } from '@/hooks/use-close-listener';
 import { subscribe } from '@/lib/event';
 import { closeModals } from '@/lib/modal';
@@ -11,7 +11,7 @@ import { useSoundStore } from '@/stores/sound';
 
 import styles from './sound-search.module.css';
 
-export function SoundSearch() {
+export function SoundSearch({ categories }: { categories: Categories }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const selectedSounds = useSoundStore(state => state.sounds);
@@ -96,7 +96,7 @@ export function SoundSearch() {
 
       <Command.List className={styles.results} aria-label="Sound results">
         <Command.Empty className={styles.empty}>No sounds found.</Command.Empty>
-        {soundCatalog.categories.map(category => (
+        {categories.map(category => (
           <Command.Group
             className={styles.group}
             heading={category.title}

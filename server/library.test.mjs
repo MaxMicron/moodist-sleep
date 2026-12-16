@@ -21,13 +21,38 @@ test('round-trip custom sounds and render stereo generators', async t => {
     'upload',
     'public/sounds/noise/brown-noise.wav',
     'Test noise',
+    'noise',
   );
+  const [id] = Object.keys(
+    JSON.parse(await readFile(join(root, 'index.json'))),
+  );
+  await assert.rejects(library(root, 'move', 'unused', '', 'invalid', id));
+  await library(root, 'move', 'unused', '', 'tinnitus', id);
   await library(root, 'backup', zip);
   await library(restored, 'restore', zip);
   await library(restored, 'restore', zip);
   const items = JSON.parse(await readFile(join(restored, 'index.json')));
-  assert.deepEqual(Object.values(items), ['Test noise']);
+  assert.deepEqual(Object.values(items), [
+    { label: 'Test noise', category: 'tinnitus' },
+  ]);
   const file = Object.keys(items)[0] + '.mp3';
+  const legacy = join(root, 'legacy');
+  await mkdir(legacy);
+  await run('python3', [
+    '-c',
+    `import json,sys,zipfile
+with zipfile.ZipFile(sys.argv[1],'w') as z:
+    z.writestr('moodist-v1.json',json.dumps({sys.argv[2]:'Old upload'}))
+    z.write(sys.argv[3],sys.argv[2]+'.mp3')`,
+    zip,
+    id,
+    join(root, file),
+  ]);
+  await library(legacy, 'restore', zip);
+  assert.deepEqual(JSON.parse(await readFile(join(legacy, 'index.json')))[id], {
+    label: 'Old upload',
+    category: 'nature',
+  });
   assert.deepEqual(
     await readFile(join(root, file)),
     await readFile(join(restored, file)),

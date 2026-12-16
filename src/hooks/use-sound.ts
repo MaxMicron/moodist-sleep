@@ -254,6 +254,15 @@ export function useSound(
     return () => clearFadeTimeout();
   }, [clearFadeTimeout]);
 
+  // A category move remounts the card. Release its old audio instance.
+  useEffect(() => {
+    if (!sound || !src.startsWith('/sounds/custom/')) return;
+    return () => {
+      if (sound.state() === 'loading') setIsLoading(src, false);
+      sound.unload();
+    };
+  }, [sound, src, setIsLoading]);
+
   const control = useMemo(
     () => ({ fadeOut, isLoading, pause, play, stop }),
     [play, stop, pause, isLoading, fadeOut],

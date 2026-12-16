@@ -45,9 +45,22 @@ def label(value):
     return value.strip()
 
 
+categories = {'nature', 'rain', 'animals', 'urban', 'places', 'transport',
+              'noise', 'asmr', 'holiday', 'meditation', 'tinnitus'}
+
+
+def track(value):
+    if isinstance(value, str):
+        return {'label': label(value), 'category': 'nature'}
+    if not isinstance(value, dict) or value.get('category') not in categories:
+        raise ValueError('Invalid category')
+    return {'label': label(value['label']), 'category': value['category']}
+
+
+items = {key: track(value) for key, value in items.items()}
 if action == 'backup':
     with zipfile.ZipFile(source, 'w', compression=zipfile.ZIP_STORED) as archive:
-        archive.writestr('moodist-v1.json', json.dumps(items))
+        archive.writestr('moodist-v2.json', json.dumps(items))
         for key in items:
             archive.write(root / (key+'.mp3'), key+'.mp3')
     sys.exit()
@@ -55,20 +68,25 @@ if action == 'backup':
 with tempfile.TemporaryDirectory(dir=root) as temp:
     temp = Path(temp)
     files = {}
-    if action == 'upload':
+    if action == 'move':
+        key = sys.argv[6]
+        items[key] = track({'label': items[key]['label'], 'category': sys.argv[5]})
+    elif action == 'upload':
+        metadata = track({'label': sys.argv[4], 'category': sys.argv[5]})
         output = temp / 'audio.mp3'
         convert(source, output)
         key = digest(output)
         files[key] = output
-        items.setdefault(key, label(sys.argv[4]))
+        items.setdefault(key, metadata)
     elif action == 'restore':
         with zipfile.ZipFile(source) as archive:
             entries = archive.infolist()
             if len(entries)>101 or any(e.compress_type != zipfile.ZIP_STORED for e in entries):
                 raise ValueError('Invalid archive')
-            if archive.getinfo('moodist-v1.json').file_size > 150000:
+            manifest = 'moodist-v2.json' if 'moodist-v2.json' in archive.namelist() else 'moodist-v1.json'
+            if archive.getinfo(manifest).file_size > 180000:
                 raise ValueError('Invalid manifest')
-            saved = json.loads(archive.read('moodist-v1.json'))
+            saved = json.loads(archive.read(manifest))
             if not isinstance(saved, dict) or len(saved)+1 != len(entries):
                 raise ValueError('Invalid manifest')
             for key, name in saved.items():
@@ -84,7 +102,7 @@ with tempfile.TemporaryDirectory(dir=root) as temp:
                 if key not in items:
                     convert(path, path, True)
                     files[key] = path
-                    items[key] = label(name)
+                    items[key] = track(name)
     else:
         raise ValueError('Unknown action')
 
