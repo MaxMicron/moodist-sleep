@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## Moodist+Sleep fork — 2026-12-16
+
+Mark Seaton maintains this fork of [Moodist by MAZE](https://github.com/remvze/moodist). The original release history follows below.
+
+### Playback and mixing
+
+- Run the web app, mixer, timer and speaker discovery in one Docker container. Sonos and Google Cast support live mixing and volume control. Compatible AirPlay receivers use rendered audio.
+- Start a timed mix with a fade, close the browser and control playback from another device on the same network. Live edits preserve the timer deadline.
+- Save speaker groups with Left, Right or Both assigned per speaker. Pan each sound with the dial, Shift or Random while controlling Swell separately.
+- Include binaural beats and isochronic tones in speaker mixes. Restore selection and playback for white, pink and brown noise.
+
+### Library and appearance
+
+- Replace Things with more specific categories and add ASMR, Holiday, Meditation and Tinnitus. Each built-in sound appears in one category.
+- Convert uploads to stereo MP3, choose a category and move sounds later. ZIP backups preserve labels and categories. Older uploads without a category appear in Nature.
+- Add 16 scenes with phone-specific framing, automatic selection based on sounds and a saved preference per browser. Load the 13 newest scenes on demand.
+- Update the README banner to show Japanese Temple and document [installation and speaker support](README.md#self-host-on-unraid-or-another-linux-docker-host).
+
+## Upstream Moodist releases
+
 ### [3.1.1](https://github.com/remvze/moodist/compare/v3.1.0...v3.1.1) (2026-09-27)
 
 

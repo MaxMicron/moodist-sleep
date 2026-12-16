@@ -2,7 +2,9 @@
   <img src="assets/banner.png" alt="Moodist+Sleep — Ambient sounds for focus, calm and sleep, with the Japanese Temple background" />
 </div>
 
-# Moodist
+# Moodist+Sleep
+
+Build a sleep mix, send it to your speakers and close your phone or laptop. A single Docker container runs the mixer and sleep timer without Home Assistant or Music Assistant.
 
 **Original project** · [MAZE (@remvze)](https://github.com/remvze) created [Moodist](https://github.com/remvze/moodist), an open-source ambient sound mixer for focus and calm. Thanks to MAZE and the [upstream contributors](https://github.com/remvze/moodist/graphs/contributors) for the app, its design, and the original sound library.
 
@@ -12,10 +14,14 @@
 
 ## Changes by Mark Seaton
 
+[View the fork changelog](CHANGELOG.md#changelog)
+
 - **Speaker playback** — Discover Sonos, Google Cast and compatible AirPlay speakers, save groups and control Sonos or Cast volume.
 - **Shared sessions** — Start a mix on one device, edit it from another and let the server handle the countdown and adjustable fade. Supported speakers receive a live mix.
 - **Stereo mixer** — Assign left, right or both channels to each speaker. Pan individual sounds manually or use Shift and Random for movement.
-- **Custom sounds** — Upload and convert audio, mix it with the built-in sounds and back up or restore the custom library as a ZIP.
+- **Sound categories** — Browse ASMR, Holiday, Meditation and Tinnitus. Each sound belongs to one category.
+- **Custom sounds** — Choose a category when uploading, move tracks later and keep their categories when backing up or restoring a ZIP.
+- **Backgrounds** — Choose from 16 new scenes and the original artwork, or select Automatic to match the mix. The banner above shows Japanese Temple.
 - **Tone playback** — Send Moodist’s existing binaural beat and isochronic tone generators to speakers alongside ambient sounds.
 - **Self-hosting and performance** — Package the web app, mixer and speaker drivers in one Docker container for Unraid or Linux. Reduce startup downloads by loading fewer icons and caching sounds on demand.
 
@@ -31,6 +37,18 @@ This fork started from [upstream commit 11c0be2](https://github.com/remvze/moodi
 - Built-in breathing exercise, Pomodoro, countdown, todo, and notepad tools.
 - Installable PWA with offline caching.
 - Open-source and self-hostable with Docker.
+
+## Personalize your mixer
+
+### Backgrounds
+
+Choose **Background** under the homepage title. Each browser remembers its own choice independently of shared speaker playback. Midnight Cabin is the default. The other options are Kyoto Rain, Moonlit Ocean, Snowy Mountain, Flower Meadow, Inside the Cabin, Christmas Tree, Halloween, Park Bench, Deep in the Woods, River Stream, Tropical Beach, Tropical Forest, Volcano, Arctic, Japanese Temple and the original artwork.
+
+**Automatic** follows your mix. Ocean sounds take priority, followed by rain and thunder. Other matches include River Stream for waterfalls, Inside the Cabin for campfires and Japanese Temple for singing bowls. Unmatched mixes use Midnight Cabin.
+
+### Sound categories
+
+Each built-in sound has one home in the mixer and search. Favourites are shortcuts to those same controls. Look in ASMR for typing and paper, Holiday for fireworks and footsteps in snow, Meditation for singing bowls and wind chimes, and Tinnitus for white, pink and brown noise. Noise contains mechanical and electronic textures. Windshield Wipers is under Transport.
 
 ## Sleep timer and speakers
 
@@ -59,6 +77,8 @@ In **Send to speaker**, check speakers, assign Left, Right or Both and save a na
 Moodist runs as one Docker container with the web app, audio renderer, speaker discovery, and playback drivers included. Use host networking on Linux so Moodist can receive local speaker advertisements. Set `MOODIST_MEDIA_BASE_URL` to your server's LAN IP and web port so Sonos and Cast receivers can fetch the generated audio.
 
 ```sh
+git clone https://github.com/MaxMicron/moodist-sleep.git
+cd moodist-sleep
 docker build -t moodist:local .
 docker run -d --name Moodist --restart unless-stopped --network host \
   -e MOODIST_MEDIA_BASE_URL=http://192.168.1.10:8080 \
@@ -94,13 +114,3 @@ Some sounds used in this project are sourced from third-party providers and **ar
 
 - Sounds licensed under the **Pixabay Content License**: [Pixabay Content License](https://pixabay.com/service/license-summary/)
 - Sounds licensed under **CC0**: [Creative Commons Zero License](https://creativecommons.org/publicdomain/zero/1.0/)
-
-### Backgrounds
-
-Choose **Background** under the homepage title. Each browser remembers its own choice independently of shared speaker playback. Midnight Cabin is the default. The other options are Kyoto Rain, Moonlit Ocean, Snowy Mountain, Flower Meadow, Inside the Cabin, Christmas Tree, Halloween, Park Bench, Deep in the Woods, River Stream, Tropical Beach, Tropical Forest, Volcano, Arctic, Japanese Temple and the original artwork.
-
-**Automatic** follows your mix. Ocean sounds take priority, followed by rain and thunder. Other matches include River Stream for waterfalls, Inside the Cabin for campfires and Japanese Temple for singing bowls. Unmatched mixes use Midnight Cabin.
-
-### Sound categories
-
-Each built-in sound has one home in the mixer and search. Favourites are shortcuts to those same controls. Look in ASMR for typing and paper, Holiday for fireworks and footsteps in snow, Meditation for singing bowls and wind chimes, and Tinnitus for white, pink and brown noise. Noise contains mechanical and electronic textures. Windshield Wipers is under Transport.
