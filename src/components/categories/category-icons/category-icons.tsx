@@ -1,4 +1,4 @@
-import { browseCategories } from '@/data/collections';
+import { sounds } from '@/data/sounds';
 import { useEffect, useRef, useState } from 'react';
 import { BiSearch } from 'react-icons/bi/index';
 
@@ -9,7 +9,7 @@ import { OPEN_SOUND_SEARCH } from '@/constants/events';
 import { dispatch } from '@/lib/event';
 
 export default function CategoryIcons() {
-  const categories = browseCategories;
+  const categories = sounds.categories;
   const categoriesRef = useRef<HTMLElement>(null);
   const [showStartFade, setShowStartFade] = useState(false);
   const [showEndFade, setShowEndFade] = useState(false);

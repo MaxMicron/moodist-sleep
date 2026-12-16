@@ -1,81 +1,91 @@
 import { GiEarbuds, GiLotusFlower } from 'react-icons/gi/index';
 import { MdHearing } from 'react-icons/md/index';
 import { BiGift } from 'react-icons/bi/index';
-import { sounds } from './sounds';
-import type { Categories } from './types';
+import type { Categories, Sounds } from './types';
 
-// Keep the playback catalogue unique. These categories only mirror its controls.
-const byId = new Map(
-  sounds.categories.flatMap(category =>
-    category.sounds.map(sound => [sound.id, sound] as const),
-  ),
-);
-
-function select(...ids: string[]) {
-  return ids.map(id => {
-    const sound = byId.get(id);
-    if (!sound) throw new Error('Unknown collection sound ' + id);
-    return sound;
-  });
+// Claim a sound once, then keep unclaimed sounds in their source category.
+export function categorize(
+  sources: Categories,
+  recordings: Sounds,
+): Categories {
+  const bank = [...sources.flatMap(category => category.sounds), ...recordings];
+  const remaining = new Map(bank.map(sound => [sound.id, sound]));
+  if (remaining.size !== bank.length) throw new Error('Duplicate sound ID');
+  function take(...ids: string[]) {
+    return ids.map(id => {
+      const sound = remaining.get(id);
+      if (!sound) throw new Error('Missing or already assigned sound: ' + id);
+      remaining.delete(id);
+      return sound;
+    });
+  }
+  const themed: Categories = [
+    {
+      id: 'asmr',
+      title: 'ASMR',
+      icon: <GiEarbuds />,
+      sounds: take(
+        'paper',
+        'keyboard',
+        'typewriter',
+        'clock',
+        'boiling-water',
+        'bubbles',
+        'droplets',
+        'walk-on-leaves',
+        'walk-on-gravel',
+      ),
+    },
+    {
+      id: 'holiday',
+      title: 'Holiday',
+      icon: <BiGift />,
+      sounds: take(
+        'campfire',
+        'walk-in-snow',
+        'church',
+        'night-village',
+        'fireworks',
+      ),
+    },
+    {
+      id: 'meditation',
+      title: 'Meditation',
+      icon: <GiLotusFlower />,
+      sounds: take('singing-bowl', 'temple', 'wind-chimes', 'wind-in-trees'),
+    },
+    {
+      id: 'tinnitus',
+      title: 'Tinnitus',
+      icon: <MdHearing />,
+      sounds: take(
+        'white-noise',
+        'pink-noise',
+        'brown-noise',
+        'ceiling-fan',
+        'waterfall',
+      ),
+    },
+  ];
+  const additions: Record<string, Sounds> = {
+    transport: take('windshield-wipers'),
+    noise: take(
+      'dryer',
+      'washing-machine',
+      'slide-projector',
+      'tuning-radio',
+      'morse-code',
+      'vinyl-effect',
+    ),
+  };
+  const categories = sources.map(category => ({
+    ...category,
+    sounds: [
+      ...category.sounds.filter(sound => remaining.delete(sound.id)),
+      ...(additions[category.id] ?? []),
+    ],
+  }));
+  if (remaining.size)
+    throw new Error('Unassigned sounds: ' + [...remaining.keys()].join(', '));
+  return [...categories, ...themed];
 }
-
-export const collections: Categories = [
-  {
-    id: 'asmr',
-    title: 'ASMR',
-    icon: <GiEarbuds />,
-    sounds: select(
-      'paper',
-      'keyboard',
-      'cat-purring',
-      'droplets',
-      'typewriter',
-      'walk-on-leaves',
-    ),
-  },
-  {
-    id: 'holiday',
-    title: 'Holiday',
-    icon: <BiGift />,
-    sounds: select(
-      'campfire',
-      'walk-in-snow',
-      'church',
-      'night-village',
-      'wind-chimes',
-      'fireworks',
-    ),
-  },
-  {
-    id: 'meditation',
-    title: 'Meditation',
-    icon: <GiLotusFlower />,
-    sounds: select(
-      'singing-bowl',
-      'temple',
-      'river',
-      'waves',
-      'wind-in-trees',
-      'light-rain',
-    ),
-  },
-  {
-    id: 'tinnitus',
-    title: 'Tinnitus',
-    icon: <MdHearing />,
-    sounds: select(
-      'white-noise',
-      'pink-noise',
-      'brown-noise',
-      'ceiling-fan',
-      'heavy-rain',
-      'waterfall',
-    ),
-  },
-];
-
-export const browseCategories = [...sounds.categories, ...collections];
-export const collectionTitles = (id: string) =>
-  collections
-    .filter(category => category.sounds.some(sound => sound.id === id))
-    .map(category => category.title);

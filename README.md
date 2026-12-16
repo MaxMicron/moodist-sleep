@@ -99,6 +99,6 @@ Some sounds used in this project are sourced from third-party providers and **ar
 
 Use **Background** below the homepage title to pick Midnight Cabin (default), Kyoto Rain, Moonlit Ocean or the original artwork. Automatic follows selected sounds. Waves, seagulls, whales and underwater sounds take priority, followed by rain, thunder, droplets and temple sounds. Other mixes use the cabin. Each browser remembers its own choice, independently of shared speaker playback.
 
-### Themed categories
+### Sound categories
 
-Browse or search for **ASMR**, **Holiday**, **Meditation** or **Tinnitus**. Each collection brings together six existing sounds. For example, try Paper and Cat Purring for ASMR, Campfire and Walk in Snow for Holiday, or Singing Bowl and River for Meditation. Tinnitus groups White Noise, Pink Noise, Brown Noise, Ceiling Fan, Heavy Rain and Waterfall. A sound shares one set of controls across all its categories.
+Each built-in sound has one home in the mixer and search. Favourites are shortcuts to those same controls. Look in ASMR for typing and paper, Holiday for fireworks and footsteps in snow, Meditation for singing bowls and wind chimes, and Tinnitus for white, pink and brown noise. Noise contains mechanical and electronic textures. Windshield Wipers is under Transport.

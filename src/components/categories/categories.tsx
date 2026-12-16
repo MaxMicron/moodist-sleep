@@ -1,4 +1,3 @@
-import { collections } from '@/data/collections';
 import { AnimatePresence } from 'motion/react';
 
 import { Category } from './category';
@@ -15,9 +14,7 @@ export function Categories({ categories }: CategoriesProps) {
       {categories.map(category => (
         <Category
           key={category.id}
-          functional={
-            category.id !== 'favorites' && !collections.includes(category)
-          }
+          functional={category.id !== 'favorites'}
           {...category}
         />
       ))}

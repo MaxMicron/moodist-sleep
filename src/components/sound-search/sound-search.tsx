@@ -1,4 +1,3 @@
-import { collectionTitles } from '@/data/collections';
 import { useCallback, useEffect, useState } from 'react';
 import { Command } from 'cmdk';
 import { BiCheck, BiSearch } from 'react-icons/bi/index';
@@ -108,11 +107,7 @@ export function SoundSearch() {
                 className={styles.item}
                 disabled={locked}
                 key={sound.id}
-                keywords={[
-                  sound.label,
-                  category.title,
-                  ...collectionTitles(sound.id),
-                ]}
+                keywords={[sound.label, category.title]}
                 value={sound.id}
                 onSelect={() => chooseSound(sound.id)}
               >
