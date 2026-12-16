@@ -38,7 +38,16 @@ function mixCommand({ layers, countdown, fade }, output, live = false) {
   const channels = [];
   for (const [index, layer] of layers.entries()) {
     if (live) args.push('-re');
-    args.push('-stream_loop', '-1', '-i', layer.file);
+    if (layer.file.startsWith('tones/')) {
+      const [, kind, base, beat] = layer.file.split('/');
+      const sine = f => '0.1*sin(2*PI*' + f + '*t)';
+      const pulse = sine(+base) + '*gt(sin(2*PI*' + Number(beat) + '*t)\\,0)';
+      const signal =
+        kind === 'binaural'
+          ? sine(+base - beat / 2) + '|' + sine(+base + beat / 2)
+          : pulse + '|' + pulse;
+      args.push('-f', 'lavfi', '-i', 'aevalsrc=' + signal + ':s=44100');
+    } else args.push('-stream_loop', '-1', '-i', layer.file);
     const gain = layer.swell
       ? `volume='${layer.volume}*(0.7+0.3*cos(2*PI*t/10))':eval=frame`
       : `volume=${layer.volume}`;

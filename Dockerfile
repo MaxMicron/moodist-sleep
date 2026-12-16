@@ -40,7 +40,7 @@ WORKDIR /app
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY server/requirements.txt ./server/
 RUN pip install --no-cache-dir -r server/requirements.txt
-COPY server/mix.mjs server/sleep.mjs server/speakers.mjs server/lan-speakers.py server/run.mjs ./server/
+COPY server/library.mjs server/library.py server/mix.mjs server/sleep.mjs server/speakers.mjs server/lan-speakers.py server/run.mjs ./server/
 COPY ./Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /var/www/html
 ENV MOODIST_PUBLIC_DIR=/var/www/html

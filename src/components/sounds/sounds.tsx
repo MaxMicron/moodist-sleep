@@ -73,7 +73,7 @@ export function Sounds({ functional, id, sounds }: SoundsProps) {
       <div className={styles.sounds}>
         {sounds.map((sound, index) => (
           <Sound
-            key={sound.label}
+            key={sound.id}
             {...sound}
             functional={functional}
             hidden={!showAll && index >= DEFAULT_VISIBLE_SOUNDS}

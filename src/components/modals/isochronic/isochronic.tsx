@@ -8,6 +8,8 @@ import {
   ModalHeader,
   ModalTitle,
 } from '@/components/modal';
+import { useSoundStore } from '@/stores/sound';
+import { useRemote } from '@/lib/shared-session';
 import { Slider } from '@/components/slider';
 
 import styles from './isochornic.module.css';
@@ -33,6 +35,7 @@ const presets: Preset[] = [
 ];
 
 export function IsochronicModal({ onClose, show }: IsochronicProps) {
+  const session = useRemote(state => state.current);
   const [baseFrequency, setBaseFrequency] = useState<number>(440); // Default A4 note
   const [beatFrequency, setBeatFrequency] = useState<number>(10); // Default 10 Hz beat
   const [volume, setVolume] = useState<number>(0.5); // Default volume at 50%
@@ -250,6 +253,46 @@ export function IsochronicModal({ onClose, show }: IsochronicProps) {
           />
         </label>
       </div>
+      <p>
+        Start previews here. Speaker playback uses the shared mix and timer.
+      </p>
+      <ModalButton
+        fullWidth
+        disabled={
+          !(
+            baseFrequency >= 20 &&
+            baseFrequency <= 2000 &&
+            beatFrequency >= 0.1 &&
+            beatFrequency <= 40 &&
+            volume > 0
+          ) || session?.mode === 'file'
+        }
+        onClick={() => {
+          if (isPlaying) stopSound();
+          const tones = useSoundStore
+            .getState()
+            .tones.filter(t => !t.path.startsWith('tones/isochronic/'));
+          useSoundStore.setState({
+            tones: [
+              ...tones,
+              {
+                path:
+                  'tones/isochronic/' +
+                  Number(baseFrequency.toFixed(3)) +
+                  '/' +
+                  Number(beatFrequency.toFixed(3)),
+                volume,
+                swell: false,
+              },
+            ],
+          });
+          onClose();
+          if (!session)
+            window.dispatchEvent(new Event('moodist-choose-speakers'));
+        }}
+      >
+        {session ? 'Apply to speaker mix' : 'Send to speaker'}
+      </ModalButton>
       <ModalActions>
         <ModalButton
           fullWidth

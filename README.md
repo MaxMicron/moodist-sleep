@@ -75,3 +75,11 @@ Some sounds used in this project are sourced from third-party providers and **ar
 
 - Sounds licensed under the **Pixabay Content License**: [Pixabay Content License](https://pixabay.com/service/license-summary/)
 - Sounds licensed under **CC0**: [Creative Commons Zero License](https://creativecommons.org/publicdomain/zero/1.0/)
+
+### Custom sounds and speaker tones
+
+Expand **Custom sounds** above the sound cards. Upload MP3, WAV, FLAC, Ogg, M4A, AAC or WebM audio, optionally naming a single upload. Imports become 44.1 kHz stereo 256 kbps MP3. Moodist keeps converted tracks and labels under /audio/custom. Mount /audio on persistent storage when replacing the container. Limits are 100 MB and 30 minutes per input, 100 tracks and 512 MiB of converted audio. Keep original recordings separately.
+
+**Download ZIP** saves converted files and labels. **Restore ZIP** accepts the unmodified Moodist archive, verifies hashes and merges by content. It excludes timers, speaker groups, presets and slider positions. Use only on a trusted network. Anyone who can reach Moodist can upload, restore, download and control playback.
+
+In Menu, choose Binaural Beat or Isochronic Tone, set the frequencies, then choose **Send to speaker** or **Apply to speaker mix**. Start and Stop in the tone dialog control the local preview. Use **Speakers** for each remote tone's volume or removal. The server mixes stereo tones with selected sounds into the existing 128 kbps MP3 output. A single room speaker cannot isolate the left and right signals like headphones.

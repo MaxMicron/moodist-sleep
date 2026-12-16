@@ -49,9 +49,28 @@ export function follow(session: SharedSession | null) {
         isOscillating: layer?.swell ?? false,
       };
     }
-    useSoundStore.setState({ sounds: next, isPlaying: false, history: null });
+    for (const id of Object.keys(next))
+      if (id.startsWith('custom-'))
+        next[id] = { ...next[id], isSelected: false };
+    for (const layer of session.layers) {
+      if (!layer.path.startsWith('sounds/custom/')) continue;
+      const id = 'custom-' + layer.path.slice(14, -4);
+      next[id] = {
+        isSelected: true,
+        volume: layer.volume,
+        isOscillating: layer.swell,
+        isFavorite: next[id]?.isFavorite ?? false,
+      };
+    }
+    useSoundStore.setState({
+      sounds: next,
+      isPlaying: false,
+      history: null,
+      tones: session.layers.filter(layer => layer.path.startsWith('tones/')),
+    });
     useSettingsStore.getState().setGlobalVolume(session.master);
   }
+  if (!session) useSoundStore.setState({ tones: [] });
   set({ current: session, message: '' });
   applying = false;
 }

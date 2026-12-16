@@ -79,6 +79,15 @@ export function currentMix() {
       ];
     }),
   );
+  for (const [id, layer] of Object.entries(mixer.sounds)) {
+    if (/^custom-[a-f0-9]{64}$/.test(id) && layer.isSelected)
+      layers.push({
+        path: 'sounds/custom/' + id.slice(7) + '.mp3',
+        volume: layer.volume,
+        swell: layer.isOscillating,
+      });
+  }
+  layers.push(...mixer.tones);
   return { layers, master: globalVolume };
 }
 export type SharedSession = SpeakerSession &

@@ -46,6 +46,12 @@ export function SpeakerButton() {
   const [fade, setFade] = useState('60');
   const [sending, setSending] = useState(false);
   const { current: session, list, message, stopping } = useRemote();
+  const tones = useSoundStore(state => state.tones);
+  useEffect(() => {
+    const choose = () => setOpen(true);
+    window.addEventListener('moodist-choose-speakers', choose);
+    return () => window.removeEventListener('moodist-choose-speakers', choose);
+  }, []);
   useEffect(monitorSessions, []);
   useEffect(() => {
     if (session) {
@@ -56,7 +62,8 @@ export function SpeakerButton() {
   }, [session?.id]);
   const [error, setError] = useState('');
   const [discoverError, setDiscoverError] = useState('');
-  const noSelected = useSoundStore(state => state.noSelected());
+  const noSelected =
+    useSoundStore(state => state.noSelected()) && !tones.length;
   const groupId = useId();
   const minutesId = useId();
   const fadeId = useId();
@@ -178,6 +185,46 @@ export function SpeakerButton() {
           </div>
         </ModalHeader>
         <div className={styles.form}>
+          {tones.map(tone => {
+            const [, kind, base, beat] = tone.path.split('/');
+            return (
+              <div key={tone.path}>
+                <div className={styles.row}>
+                  <strong>
+                    {kind === 'binaural' ? 'Binaural' : 'Isochronic'} · {base}{' '}
+                    Hz / {beat} Hz
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      useSoundStore.setState({
+                        tones: tones.filter(t => t !== tone),
+                      })
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+                <input
+                  aria-label={kind + ' tone volume'}
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={tone.volume}
+                  onChange={e =>
+                    useSoundStore.setState({
+                      tones: tones.map(t =>
+                        t === tone
+                          ? { ...t, volume: Number(e.target.value) }
+                          : t,
+                      ),
+                    })
+                  }
+                />
+              </div>
+            );
+          })}
           {message && <p role="alert">{message}</p>}
           {list.length > 1 &&
             list.map(item => (

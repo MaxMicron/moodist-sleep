@@ -4,6 +4,15 @@
 
 :{$MOODIST_WEB_PORT:8080} {
 	bind {$MOODIST_WEB_BIND:0.0.0.0}
+	handle_path /sounds/custom/* {
+		root * /audio/custom
+		@track path_regexp ^/[0-9a-f]{64}\.mp3$
+		handle @track {
+			header Cache-Control "private, max-age=604800"
+			file_server
+		}
+		respond 404
+	}
 	handle /api/sleep/live/* {
 		reverse_proxy {$MOODIST_API_UPSTREAM:127.0.0.1:8090} {
 			flush_interval -1

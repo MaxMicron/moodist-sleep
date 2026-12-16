@@ -18,6 +18,7 @@ type SoundHistory = {
 };
 
 interface SoundStore {
+  tones: { path: string; volume: number; swell: boolean }[];
   getFavorites: () => Array<string>;
   history: SoundHistory | null;
   isPlaying: boolean;
@@ -60,6 +61,7 @@ function createInitialSounds() {
 export const useSoundStore = create<SoundStore>()(
   persist(
     (set, get) => ({
+      tones: [],
       getFavorites() {
         const { sounds } = get();
         const ids = Object.keys(sounds);
@@ -161,7 +163,7 @@ export const useSoundStore = create<SoundStore>()(
           sounds[id].volume = random(0.2, 1);
         });
 
-        set({ history: null, isPlaying: true, sounds });
+        set({ history: null, isPlaying: true, sounds, tones: [] });
       },
 
       sounds: createInitialSounds(),
@@ -209,6 +211,7 @@ export const useSoundStore = create<SoundStore>()(
       },
 
       unselectAll(pushToHistory = false) {
+        set({ tones: [] });
         const noSelected = get().noSelected();
 
         if (noSelected) return;

@@ -1,3 +1,4 @@
+import { createLibrary } from './library.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -92,7 +93,19 @@ function sessionOptions(input, editing = false) {
     throw new Error('Invalid master level');
   const seen = new Set();
   const layers = input.layers.map(layer => {
-    const file = layer && sounds.get(layer.path);
+    const tone =
+      typeof layer?.path === 'string' &&
+      /^tones\/(binaural|isochronic)\/(\d{1,4}(?:\.\d{1,3})?)\/(\d{1,2}(?:\.\d{1,3})?)$/.exec(
+        layer.path,
+      );
+    const file =
+      tone &&
+      +tone[2] >= 20 &&
+      +tone[2] <= (tone[1] === 'isochronic' ? 2000 : 1500) &&
+      +tone[3] >= 0.1 &&
+      +tone[3] <= 40
+        ? layer.path
+        : layer && sounds.get(layer.path);
     if (
       !file ||
       seen.has(file) ||
@@ -259,9 +272,12 @@ async function volumeControl(request, response, speakers) {
   return;
 }
 
+const library = await createLibrary(audioRoot, sounds, reply, sameOrigin);
 const server = createServer(async (request, response) => {
   const [path, query] = (request.url || '').split('?', 2);
   const method = request.method;
+  if (path === '/api/sleep/library' || path.startsWith('/api/sleep/library/'))
+    return library(request, response, path, query);
   if (method === 'GET' && path === '/api/sleep/speakers') {
     const speakers = await discoverSpeakers();
     reply(response, 200, {

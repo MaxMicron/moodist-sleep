@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, readFile, rm, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { renderMix } from './mix.mjs';
+
+const run = promisify(execFile);
+test('round-trip custom sounds and render stereo generators', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'moodist-library-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const restored = join(root, 'restored');
+  await mkdir(restored);
+  const zip = join(root, 'sounds.zip');
+  const library = (dir, ...args) =>
+    run('python3', ['server/library.py', dir, ...args]);
+  await library(
+    root,
+    'upload',
+    'public/sounds/noise/brown-noise.wav',
+    'Test noise',
+  );
+  await library(root, 'backup', zip);
+  await library(restored, 'restore', zip);
+  await library(restored, 'restore', zip);
+  const items = JSON.parse(await readFile(join(restored, 'index.json')));
+  assert.deepEqual(Object.values(items), ['Test noise']);
+  const file = Object.keys(items)[0] + '.mp3';
+  assert.deepEqual(
+    await readFile(join(root, file)),
+    await readFile(join(restored, file)),
+  );
+  await assert.rejects(library(restored, 'restore', join(root, file)));
+  for (const kind of ['binaural', 'isochronic']) {
+    const output = join(root, kind + '.mp3');
+    await renderMix({
+      layers: [
+        { file: 'tones/' + kind + '/100/10', volume: 0.5, swell: false },
+      ],
+      countdown: 1,
+      fade: 0,
+      output,
+    });
+    const { stdout } = await run(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-i',
+        output,
+        '-ac',
+        '2',
+        '-ar',
+        '8000',
+        '-f',
+        's16le',
+        '-',
+      ],
+      { encoding: 'buffer' },
+    );
+    let energy = 0,
+      diff = 0;
+    for (let i = 0; i < stdout.length; i += 4) {
+      const l = stdout.readInt16LE(i),
+        r = stdout.readInt16LE(i + 2);
+      energy += l * l;
+      diff += (l - r) ** 2;
+    }
+    assert.ok(energy > 1e6);
+    assert.equal(diff > energy * 0.5, kind === 'binaural');
+  }
+});

@@ -21,6 +21,7 @@ import { FADE_OUT } from '@/constants/events';
 import type { Sound } from '@/data/types';
 import { subscribe } from '@/lib/event';
 
+import { Library } from './library';
 export function App() {
   const categories = useMemo(() => sounds.categories, []);
 
@@ -38,9 +39,9 @@ export function App() {
     /**
      * Reorder based on the order of favorites
      */
-    return favorites.map(favorite =>
-      favoriteSounds.find(sound => sound.id === favorite),
-    );
+    return favorites
+      .map(favorite => favoriteSounds.find(sound => sound.id === favorite))
+      .filter(Boolean);
   }, [favorites, categories]);
 
   useEffect(() => {
@@ -94,6 +95,7 @@ export function App() {
         <Container>
           <div id="app" />
           <Buttons />
+          <Library />
           <Categories categories={allCategories} />
         </Container>
 
