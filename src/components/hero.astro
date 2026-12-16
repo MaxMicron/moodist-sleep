@@ -239,9 +239,9 @@ const count = soundCount();
     .hero {
       & .background img {
         object-position: 56% center;
-        &[data-scene="cabin"] { object-position: 86% center; }
-        &[data-scene="kyoto"] { object-position: 12% center; }
-        &[data-scene="ocean"] { object-position: 94% center; }
+        &#scene-image[data-scene="cabin"] { object-position: 86% center; }
+        &#scene-image[data-scene="kyoto"] { object-position: 12% center; }
+        &#scene-image[data-scene="ocean"] { object-position: 94% center; }
       }
 
       & .wrapper {
