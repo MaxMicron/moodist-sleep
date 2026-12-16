@@ -77,12 +77,18 @@ function startAirPlay(speaker, file, duration) {
   });
 }
 
-export async function playSpeakers(speakers, id, file, duration) {
+export async function playSpeakers(speakers, id, file, duration, live = false) {
   const native = speakers.filter(speaker => speaker.via !== 'airplay');
   const airPlay = speakers.filter(speaker => speaker.via === 'airplay');
-  const url = `${audioBase}/sleep-audio/${id}.mp3`;
+  const path = live ? 'api/sleep/live' : 'sleep-audio';
+  const url = `${audioBase}/${path}/${id}.mp3`;
   const network = native.length
-    ? helper(['play', JSON.stringify(native), url]).catch(error => {
+    ? helper([
+        'play',
+        JSON.stringify(native),
+        url,
+        live ? 'live' : 'file',
+      ]).catch(error => {
         console.warn('LAN speaker playback:', error.message);
         return native.map(speaker => speaker.id);
       })
@@ -91,7 +97,17 @@ export async function playSpeakers(speakers, id, file, duration) {
     (await startAirPlay(speaker, file, duration)) ? [] : [speaker.id],
   );
   const failed = (await Promise.all([network, ...streams])).flat();
-  return speakers
-    .filter(speaker => failed.includes(speaker.id))
-    .map(speaker => speaker.name);
+  return speakers.filter(speaker => failed.includes(speaker.id));
+}
+
+export function canSetVolume(speaker) {
+  return speaker.via === 'sonos' || speaker.via === 'cast';
+}
+
+export function speakerVolumes(speakers) {
+  return helper(['volumes', JSON.stringify(speakers.filter(canSetVolume))]);
+}
+
+export function setSpeakerVolume(speaker, level) {
+  return helper(['volume', JSON.stringify(speaker), String(level)]);
 }

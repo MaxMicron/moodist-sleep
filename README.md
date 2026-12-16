@@ -29,7 +29,7 @@
 
 From the main sound mixer, use **Send to speaker** beside Play/Pause. Pick one or more discovered speakers. Give a selection a group name to save it in that browser. A group built in Moodist sends the same mix to multiple outputs, and separate speakers can start at slightly different times. Choose a native speaker group as a single output for synchronized playback when your speaker system supports it.
 
-The speaker popup includes the playback time and fade length. The timer begins when the rendered mix starts playing. You can close Moodist once you see that the mix is preparing. The server mixes the ambient layers, volumes, master volume, and swell settings into one temporary MP3 and sends it to the speakers. Separate radio, lo-fi, and tone tools have their own playback. For the browser timer, use **Menu → Sleep Timer**.
+The speaker popup includes the playback time and fade length. The timer begins when the rendered mix starts playing. You can close Moodist once you see that the mix is preparing. For Sonos and Google Cast, the server can mix your layers and stream the resulting MP3 as it plays, including the fade. AirPlay and devices that do not accept the live stream use a temporary audio file. While the mix plays on Sonos or Google Cast, open **Speaker volume** to change the volume at each speaker. Separate radio, lo-fi, and tone tools have their own playback. For the browser timer, use **Menu → Sleep Timer**.
 
 ## Self-host on Unraid or another Linux Docker host
 

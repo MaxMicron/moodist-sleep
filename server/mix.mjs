@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -26,11 +26,12 @@ export async function listSoundFiles(publicRoot) {
   return new Map(files.flat());
 }
 
-export async function renderMix({ layers, countdown, fade, output }) {
+function mixCommand({ layers, countdown, fade }, output, live = false) {
   const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y'];
   const filters = [];
   const channels = [];
   for (const [index, layer] of layers.entries()) {
+    if (live) args.push('-re');
     args.push('-stream_loop', '-1', '-i', layer.file);
     const gain = layer.swell
       ? `volume='${layer.volume}*(0.7+0.3*cos(2*PI*t/10))':eval=frame`
@@ -69,7 +70,90 @@ export async function renderMix({ layers, countdown, fade, output }) {
     '128k',
     '-f',
     'mp3',
-    output,
   );
-  await run('ffmpeg', args, { timeout: 20 * 60 * 1000 });
+  if (live)
+    args.push('-write_xing', '0', '-id3v2_version', '0', '-flush_packets', '1');
+  return [...args, output];
+}
+
+export async function renderMix(options) {
+  await run('ffmpeg', mixCommand(options, options.output), {
+    timeout: 20 * 60 * 1000,
+  });
+}
+
+export function createLiveMix(options) {
+  const listeners = new Set();
+  const history = [];
+  const maxBuffer = 64 * 1024;
+  let buffered = 0;
+  let encoder;
+  let closed = false;
+  let started = false;
+  let markStarted;
+  const firstAudio = new Promise(resolve => {
+    markStarted = resolve;
+  });
+
+  function finish() {
+    closed = true;
+    markStarted(false);
+    for (const listener of listeners) listener.end();
+    listeners.clear();
+    history.length = 0;
+  }
+
+  function add(response, head) {
+    if (closed || listeners.size >= 24) return false;
+    response.writeHead(200, {
+      'Content-Type': 'audio/mpeg',
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*',
+    });
+    if (head) {
+      response.end();
+      return true;
+    }
+    response.flushHeaders();
+    listeners.add(response);
+    response.once('close', () => listeners.delete(response));
+    for (const chunk of history) response.write(chunk);
+    if (!encoder) {
+      encoder = spawn('ffmpeg', mixCommand(options, 'pipe:1', true), {
+        stdio: ['ignore', 'pipe', 'inherit'],
+        timeout: (options.countdown + options.fade + 30) * 1000,
+      });
+      encoder.stdout.on('data', chunk => {
+        if (closed) return;
+        if (!started) {
+          started = true;
+          markStarted(true);
+        }
+        history.push(chunk);
+        buffered += chunk.length;
+        while (buffered > maxBuffer && history.length > 1) {
+          buffered -= history.shift().length;
+        }
+        for (const listener of listeners) {
+          if (listener.writableLength > maxBuffer) listener.destroy();
+          else listener.write(chunk);
+        }
+      });
+      encoder.once('close', finish);
+      encoder.once('error', error => {
+        console.error('Live mix failed:', error.message);
+        finish();
+      });
+    }
+    return true;
+  }
+
+  return {
+    add,
+    firstAudio,
+    stop() {
+      encoder?.kill();
+      finish();
+    },
+  };
 }

@@ -15,6 +15,7 @@ export interface SpeakerSession {
   status: 'preparing' | 'playing' | 'finished' | 'failed';
   error?: string;
   warning?: string;
+  mode?: 'live' | 'file';
 }
 
 export class SpeakerRequestError extends Error {
@@ -43,7 +44,14 @@ export async function speakerRequest<T>(
   return result as T;
 }
 
-export function sendMix(speakers: string[], countdown: number, fade: number) {
+export const speakerSessionKey = 'moodist-current-speaker-session';
+export const speakerSessionEvent = 'moodist-speaker-session-started';
+
+export async function sendMix(
+  speakers: string[],
+  countdown: number,
+  fade: number,
+) {
   const mixer = useSoundStore.getState();
   const { globalVolume } = useSettingsStore.getState();
   const layers = sounds.categories.flatMap(category =>
@@ -59,9 +67,18 @@ export function sendMix(speakers: string[], countdown: number, fade: number) {
       ];
     }),
   );
-  return speakerRequest<SpeakerSession>('/sessions', {
+  const session = await speakerRequest<SpeakerSession>('/sessions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ speakers, countdown, fade, layers }),
   });
+  try {
+    localStorage.setItem(speakerSessionKey, session.id);
+  } catch {
+    // The active tab can still track the session without storage.
+  }
+  window.dispatchEvent(
+    new CustomEvent(speakerSessionEvent, { detail: session }),
+  );
+  return session;
 }

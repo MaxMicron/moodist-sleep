@@ -19,12 +19,13 @@ async function until(attempt) {
   throw new Error('Timed out waiting for the session');
 }
 
-test('discovers local speakers and sends one timed mix to Sonos and AirPlay', async t => {
+test('renders an AirPlay mix, streams Sonos live, and changes speaker volume', async t => {
   const audioDir = await mkdtemp(join(tmpdir(), 'moodist-test-'));
   const callsFile = join(audioDir, 'calls.jsonl');
   const players = [
     { id: 'sonos:room', name: 'Sonos', via: 'sonos' },
     { id: 'airplay:room', name: 'Bedroom', via: 'airplay' },
+    { id: 'sonos:kitchen', name: 'Kitchen', via: 'sonos' },
   ];
   const adapter = join(audioDir, 'python3');
   await writeFile(
@@ -34,9 +35,11 @@ const fs = require('node:fs');
 const [, , , action, payload, media] = process.argv;
 if (action === 'discover') {
   console.log(process.env.TEST_SPEAKERS);
+} else if (action === 'volumes') {
+  console.log(JSON.stringify(JSON.parse(payload).map(({ id, name }) => ({ id, name, level: 33 }))));
 } else {
   fs.appendFileSync(process.env.TEST_SPEAKER_CALLS, JSON.stringify({ action, devices: JSON.parse(payload), media }) + String.fromCharCode(10));
-  console.log(action === 'airplay' ? 'playing' : '[]');
+  console.log(action === 'airplay' ? 'playing' : action === 'volume' ? JSON.stringify({ level: Number(media) }) : '[]');
 }
 `,
     { mode: 0o700 },
@@ -72,7 +75,7 @@ if (action === 'discover') {
     fetch(`${base}/api/sleep/speakers`).catch(() => null),
   );
   const { speakers } = await config.json();
-  assert.equal(speakers.length, 2);
+  assert.equal(speakers.length, 3);
   assert.ok(speakers.every(speaker => speaker.available));
 
   const start = (speaker, layers, origin = base) =>
@@ -105,7 +108,7 @@ if (action === 'discover') {
   assert.equal((await start('media_player.other', layers)).status, 400);
 
   const response = await start(
-    players.map(player => player.id),
+    players.slice(0, 2).map(player => player.id),
     layers,
   );
   assert.equal(response.status, 202);
@@ -158,4 +161,62 @@ if (action === 'discover') {
   const full = rms(1, 1.5);
   assert.ok(full > 30);
   assert.ok(rms(3.8, 3.95) < full * 0.2);
+
+  const liveJob = await (await start(players[2].id, layers)).json();
+  const route = `${base}/api/sleep/live/${liveJob.id}.mp3`;
+  const head = await until(async () => {
+    const response = await fetch(route, { method: 'HEAD' });
+    return response.ok ? response : null;
+  });
+  assert.equal(head.headers.get('content-type'), 'audio/mpeg');
+  const received = await fetch(route);
+  const listener = received.body.getReader();
+  const first = await listener.read();
+  assert.equal(first.done, false);
+  assert.ok(first.value.length > 0);
+  const sessionPath = `${base}/api/sleep/sessions/${liveJob.id}`;
+  const started = await until(async () => {
+    const state = await (await fetch(sessionPath)).json();
+    return state.status === 'playing' ? state : null;
+  });
+  assert.equal(started.mode, 'live');
+  const volumePath = `${sessionPath}/volumes`;
+  assert.deepEqual(await (await fetch(volumePath)).json(), {
+    volumes: [{ id: players[2].id, name: 'Kitchen', level: 33 }],
+  });
+  const change = (speaker, level, origin = base) =>
+    fetch(volumePath, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify({ speaker, level }),
+    });
+  assert.equal((await change(players[0].id, 10)).status, 400);
+  assert.equal((await change(players[2].id, 101)).status, 400);
+  assert.equal(
+    (await change(players[2].id, 10, 'https://other.invalid')).status,
+    403,
+  );
+  assert.deepEqual(await (await change(players[2].id, 27)).json(), {
+    level: 27,
+  });
+
+  const chunks = [Buffer.from(first.value)];
+  for (;;) {
+    const chunk = await listener.read();
+    if (chunk.done) break;
+    chunks.push(Buffer.from(chunk.value));
+  }
+  const liveFile = join(audioDir, 'live-test.mp3');
+  await writeFile(liveFile, Buffer.concat(chunks));
+  const probe = await run('ffprobe', [
+    '-v',
+    'error',
+    '-show_entries',
+    'format=duration',
+    '-of',
+    'csv=p=0',
+    liveFile,
+  ]);
+  assert.ok(Math.abs(Number(probe.stdout) - 4) < 0.12);
+  assert.equal((await fetch(route)).status, 410);
 });

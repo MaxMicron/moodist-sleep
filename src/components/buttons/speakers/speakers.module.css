@@ -101,3 +101,23 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+.volumes {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: var(--font-sm);
+}
+
+.volume {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.volume input {
+  width: 100%;
+}

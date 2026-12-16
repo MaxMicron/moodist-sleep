@@ -2,12 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
-import { listSoundFiles, renderMix } from './mix.mjs';
+import { createLiveMix, listSoundFiles, renderMix } from './mix.mjs';
 import {
+  canSetVolume,
   discoverSpeakers,
   playSpeakers,
+  setSpeakerVolume,
   speakerAvailable,
+  speakerVolumes,
 } from './speakers.mjs';
 
 const audioRoot = resolve(process.env.MOODIST_AUDIO_DIR || '/audio');
@@ -15,6 +19,8 @@ const sounds = await listSoundFiles(
   resolve(process.env.MOODIST_PUBLIC_DIR || 'public'),
 );
 const jobs = new Map();
+const streams = new Map();
+const targets = new Map();
 await mkdir(audioRoot, { recursive: true });
 for (const file of await readdir(audioRoot)) {
   if (/^[\da-f-]{36}\.(?:mp3|tmp)$/.test(file)) {
@@ -98,45 +104,82 @@ function sessionOptions(input) {
 async function startSession(job, speakers, options) {
   const temporary = join(audioRoot, `${job.id}.tmp`);
   const output = join(audioRoot, `${job.id}.mp3`);
-  let rendered = false;
+  const duration = options.countdown + options.fade;
+  let attemptedPlayback = false;
   try {
-    await renderMix({ ...options, output: temporary });
-    await rename(temporary, output);
-    rendered = true;
-    const failed = await playSpeakers(
-      speakers,
-      job.id,
-      output,
-      options.countdown + options.fade,
-    );
-    if (failed.length === speakers.length) {
-      throw new Error(`Playback failed on ${failed.join(', ')}`);
+    let failed = speakers;
+    if (speakers.every(speaker => speaker.via !== 'airplay')) {
+      const stream = createLiveMix(options);
+      streams.set(job.id, stream);
+      attemptedPlayback = true;
+      failed = await playSpeakers(speakers, job.id, output, duration, true);
+      if (
+        failed.length < speakers.length &&
+        (await Promise.race([
+          stream.firstAudio,
+          delay(4500, false, { ref: false }),
+        ]))
+      ) {
+        job.mode = 'live';
+      } else {
+        stream.stop();
+        streams.delete(job.id);
+        failed = speakers;
+      }
     }
-    if (failed.length) job.warning = `Could not start: ${failed.join(', ')}.`;
+    if (failed.length === speakers.length) {
+      job.mode = 'file';
+      await renderMix({ ...options, output: temporary });
+      await rename(temporary, output);
+      attemptedPlayback = true;
+      failed = await playSpeakers(speakers, job.id, output, duration);
+    }
+    if (failed.length === speakers.length) {
+      throw new Error(
+        `Playback failed on ${failed.map(speaker => speaker.name).join(', ')}`,
+      );
+    }
+    if (failed.length) {
+      job.warning = `Could not start: ${failed.map(speaker => speaker.name).join(', ')}.`;
+      targets.set(
+        job.id,
+        speakers.filter(speaker => !failed.includes(speaker)),
+      );
+    }
     job.status = 'playing';
     job.fadeAt = Date.now() + options.countdown * 1000;
     job.endsAt = job.fadeAt + options.fade * 1000;
   } catch (error) {
     job.status = 'failed';
-    job.error = rendered
+    job.error = attemptedPlayback
       ? 'Could not start the selected speakers. Check that they are online and can reach Moodist.'
       : 'Could not render this mix. Check the Moodist server log.';
-    console.error(
-      rendered ? 'Speaker request failed' : 'Mix render failed',
-      error.message,
-    );
+    console.error(error.message);
   } finally {
     await rm(temporary, { force: true });
-    // Retain completed audio briefly for late range requests and receiver buffering.
-    const delay =
+    const retain =
       Math.max(0, (job.endsAt ?? Date.now()) - Date.now()) + 10 * 60_000;
     setTimeout(() => {
       jobs.delete(job.id);
+      targets.delete(job.id);
+      streams.get(job.id)?.stop();
+      streams.delete(job.id);
       rm(output, { force: true }).catch(error =>
         console.error('Audio cleanup failed', error.message),
       );
-    }, delay).unref();
+    }, retain).unref();
   }
+}
+
+function sameOrigin(request) {
+  const origin = request.headers.origin;
+  return (
+    request.headers['sec-fetch-site'] !== 'cross-site' &&
+    (!origin ||
+      ['http://', 'https://'].some(
+        scheme => origin === scheme + request.headers.host,
+      ))
+  );
 }
 
 function active(job) {
@@ -162,16 +205,15 @@ const server = createServer(async (request, response) => {
     });
     return;
   }
+  const live = /^\/api\/sleep\/live\/([\da-f-]{36})\.mp3$/.exec(path || '');
+  if (live && (method === 'GET' || method === 'HEAD')) {
+    if (!streams.get(live[1])?.add(response, method === 'HEAD')) {
+      response.writeHead(410).end();
+    }
+    return;
+  }
   if (method === 'POST' && path === '/api/sleep/sessions') {
-    // This control API is served behind Caddy on the same origin as Moodist.
-    const origin = request.headers.origin;
-    if (
-      request.headers['sec-fetch-site'] === 'cross-site' ||
-      (origin &&
-        !['http://', 'https://'].some(
-          scheme => origin === scheme + request.headers.host,
-        ))
-    ) {
+    if (!sameOrigin(request)) {
       reply(response, 403, {
         error: 'Open the Moodist site directly to control a speaker',
       });
@@ -211,14 +253,67 @@ const server = createServer(async (request, response) => {
       status: 'preparing',
     };
     jobs.set(job.id, job);
+    targets.set(job.id, speakers);
     reply(response, 202, job);
     startSession(job, speakers, options).catch(error =>
       console.error(error.message),
     );
     return;
   }
-  const match = /^\/api\/sleep\/sessions\/([\da-f-]{36})$/.exec(path || '');
+  const match = /^\/api\/sleep\/sessions\/([\da-f-]{36})(\/volumes)?$/.exec(
+    path || '',
+  );
   const job = match && jobs.get(match[1]);
+  if (job && match[2] && (method === 'GET' || method === 'POST')) {
+    if (job.status !== 'playing' || !active(job)) {
+      reply(response, 409, { error: 'This speaker session has ended.' });
+      return;
+    }
+    const speakers = targets.get(job.id);
+    if (method === 'GET') {
+      try {
+        reply(response, 200, { volumes: await speakerVolumes(speakers) });
+      } catch {
+        reply(response, 502, { error: 'Could not read the speaker volume.' });
+      }
+      return;
+    }
+    if (!sameOrigin(request)) {
+      reply(response, 403, {
+        error: 'Open the Moodist site directly to control a speaker',
+      });
+      return;
+    }
+    let input;
+    try {
+      input = await readJson(request);
+    } catch {
+      reply(response, 400, { error: 'Invalid volume request.' });
+      return;
+    }
+    const speaker = speakers.find(
+      speaker => speaker.id === input?.speaker && canSetVolume(speaker),
+    );
+    if (
+      !speaker ||
+      !Number.isInteger(input.level) ||
+      input.level < 0 ||
+      input.level > 100
+    ) {
+      reply(response, 400, {
+        error: 'Choose a playing speaker and a volume from 0 to 100.',
+      });
+      return;
+    }
+    try {
+      reply(response, 200, await setSpeakerVolume(speaker, input.level));
+    } catch {
+      reply(response, 502, {
+        error: 'The speaker did not accept the volume change.',
+      });
+    }
+    return;
+  }
   if (method === 'GET' && job) {
     reply(response, 200, {
       ...job,

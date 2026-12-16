@@ -11,12 +11,15 @@ import {
 import {
   sendMix,
   speakerRequest,
+  speakerSessionEvent,
+  speakerSessionKey,
   SpeakerRequestError,
 } from '@/lib/speaker-playback';
 import type { Speaker, SpeakerSession } from '@/lib/speaker-playback';
 import { useSoundStore } from '@/stores/sound';
 
 import styles from './speakers.module.css';
+import { SpeakerVolumes } from './volume';
 
 interface Group {
   name: string;
@@ -90,31 +93,66 @@ export function SpeakerButton() {
   }, [open, refresh]);
 
   useEffect(() => {
-    if (session?.status !== 'preparing') return;
+    const onSession = (event: Event) =>
+      setSession((event as CustomEvent<SpeakerSession>).detail);
+    window.addEventListener(speakerSessionEvent, onSession);
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
+    if (open && !session) {
       try {
-        const updated = await speakerRequest<SpeakerSession>(
-          `/sessions/${session.id}`,
-          {
+        const id = localStorage.getItem(speakerSessionKey);
+        if (id && /^[a-f0-9-]{36}$/.test(id)) {
+          speakerRequest<SpeakerSession>(`/sessions/${id}`, {
             signal: controller.signal,
-          },
-        );
-        if (!controller.signal.aborted) setSession(updated);
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        if (error instanceof SpeakerRequestError && error.status === 404) {
-          setSession({ ...session, status: 'failed', error: error.message });
-        } else {
-          setSession({ ...session });
+          })
+            .then(restored => {
+              if (!controller.signal.aborted)
+                setSession(current => current ?? restored);
+            })
+            .catch(() => {});
         }
+      } catch {
+        // Playback remains available when the browser blocks storage.
       }
-    }, 2000);
+    }
+    return () => {
+      controller.abort();
+      window.removeEventListener(speakerSessionEvent, onSession);
+    };
+  }, [open, session]);
+
+  useEffect(() => {
+    if (
+      session?.status !== 'preparing' &&
+      !(open && session?.status === 'playing')
+    )
+      return;
+    const controller = new AbortController();
+    const timer = setTimeout(
+      async () => {
+        try {
+          const updated = await speakerRequest<SpeakerSession>(
+            `/sessions/${session.id}`,
+            {
+              signal: controller.signal,
+            },
+          );
+          if (!controller.signal.aborted) setSession(updated);
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          if (error instanceof SpeakerRequestError && error.status === 404) {
+            setSession({ ...session, status: 'failed', error: error.message });
+          } else {
+            setSession({ ...session });
+          }
+        }
+      },
+      session.status === 'preparing' ? 900 : 5000,
+    );
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [session]);
+  }, [session, open]);
 
   function updateGroupList(updated: Group[]) {
     setGroups(updated);
@@ -171,7 +209,7 @@ export function SpeakerButton() {
         className={styles.trigger}
         onClick={() => setOpen(true)}
       >
-        Send to speaker
+        {session?.status === 'playing' ? 'Speaker volume' : 'Send to speaker'}
       </button>
       <Modal show={open} onClose={() => setOpen(false)}>
         <ModalHeader>
@@ -182,6 +220,9 @@ export function SpeakerButton() {
             </ModalDescription>
           </div>
         </ModalHeader>
+        {open && session?.status === 'playing' && (
+          <SpeakerVolumes key={session.id} sessionId={session.id} />
+        )}
         <form className={styles.form} onSubmit={submit}>
           <div className={styles.row}>
             <strong>Available speakers</strong>
@@ -318,11 +359,17 @@ export function SpeakerButton() {
           {noSelected && <p>Select at least one ambient sound to send.</p>}
           {session?.status === 'preparing' && (
             <p role="status">
-              Preparing the mix on your server. You can close this popup.
+              {session.mode === 'file'
+                ? 'Preparing a compatible audio file…'
+                : 'Connecting to your speakers…'}{' '}
+              You can close this popup.
             </p>
           )}
           {session?.status === 'playing' && (
-            <p role="status">Mix sent. {session.warning}</p>
+            <p role="status">
+              {session.mode === 'live' ? 'Streaming live.' : 'Mix sent.'}{' '}
+              {session.warning}
+            </p>
           )}
           {(error || session?.error) && (
             <p role="alert">{error || session?.error}</p>

@@ -108,7 +108,50 @@ def discover():
     return [device for device in results if device["via"] != "airplay" or device["host"] not in sonos_hosts]
 
 
-def play(devices, url):
+def open_cast(device):
+    cast = pychromecast.get_chromecast_from_host(
+        (device["host"], device["port"], UUID(device["id"].split(":", 1)[1]),
+         device["model"], device["name"]),
+        tries=2, timeout=5,
+    )
+    try:
+        cast.wait(timeout=8)
+    except Exception:
+        cast.disconnect()
+        raise
+    return cast
+
+
+def volume(device, level=None):
+    if device["via"] == "sonos":
+        speaker = soco.SoCo(device["host"])
+        if level is not None:
+            speaker.volume = level
+        return speaker.volume if level is None else level
+
+    cast = open_cast(device)
+    try:
+        if level is not None:
+            cast.set_volume(level / 100)
+            return level
+        return round(cast.status.volume_level * 100)
+    finally:
+        cast.disconnect()
+
+
+def volumes(devices):
+    def get(device):
+        try:
+            return {"id": device["id"], "name": device["name"], "level": volume(device)}
+        except Exception as error:
+            print(f"Volume unavailable for {device['name']}: {error}", file=sys.stderr)
+            return None
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        return [entry for entry in pool.map(get, devices) if entry is not None]
+
+
+def play(devices, url, live):
     sonos_rooms = set()
     lock = Lock()
 
@@ -119,17 +162,14 @@ def play(devices, url):
                 with lock:
                     if speaker.uid in sonos_rooms:
                         return None
-                    speaker.play_uri(url, title="Moodist")
+                    speaker.play_uri(url, title="Moodist", force_radio=live)
                     sonos_rooms.add(speaker.uid)
             else:
-                cast = pychromecast.get_chromecast_from_host(
-                    (device["host"], device["port"], UUID(device["id"].split(":", 1)[1]),
-                     device["model"], device["name"]),
-                    tries=2, timeout=5,
-                )
+                cast = open_cast(device)
                 try:
-                    cast.wait(timeout=8)
-                    cast.media_controller.play_media(url, "audio/mpeg", title="Moodist")
+                    cast.media_controller.play_media(
+                        url, "audio/mpeg", title="Moodist", stream_type="LIVE" if live else "BUFFERED",
+                    )
                     deadline = time.monotonic() + 12
                     while time.monotonic() < deadline:
                         status = cast.media_controller.status
@@ -172,6 +212,10 @@ if __name__ == "__main__":
     if sys.argv[1] == "discover":
         print(json.dumps(discover()))
     elif sys.argv[1] == "play":
-        print(json.dumps(play(json.loads(sys.argv[2]), sys.argv[3])))
+        print(json.dumps(play(json.loads(sys.argv[2]), sys.argv[3], sys.argv[4] == "live")))
+    elif sys.argv[1] == "volumes":
+        print(json.dumps(volumes(json.loads(sys.argv[2]))))
+    elif sys.argv[1] == "volume":
+        print(json.dumps({"level": volume(json.loads(sys.argv[2]), int(sys.argv[3]))}))
     elif sys.argv[1] == "airplay":
         asyncio.run(stream_airplay(json.loads(sys.argv[2]), sys.argv[3]))
