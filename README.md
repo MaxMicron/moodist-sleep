@@ -97,7 +97,9 @@ Some sounds used in this project are sourced from third-party providers and **ar
 
 ### Backgrounds
 
-Use **Background** below the homepage title to pick Midnight Cabin (default), Kyoto Rain, Moonlit Ocean or the original artwork. Automatic follows selected sounds. Waves, seagulls, whales and underwater sounds take priority, followed by rain, thunder, droplets and temple sounds. Other mixes use the cabin. Each browser remembers its own choice, independently of shared speaker playback.
+Choose **Background** under the homepage title. Each browser remembers its own choice independently of shared speaker playback. Midnight Cabin is the default. The other options are Kyoto Rain, Moonlit Ocean, Snowy Mountain, Flower Meadow, Inside the Cabin, Christmas Tree, Halloween, Park Bench, Deep in the Woods, River Stream, Tropical Beach, Tropical Forest, Volcano, Arctic, Japanese Temple and the original artwork.
+
+**Automatic** follows your mix. Ocean sounds take priority, followed by rain and thunder. Other matches include River Stream for waterfalls, Inside the Cabin for campfires and Japanese Temple for singing bowls. Unmatched mixes use Midnight Cabin.
 
 ### Sound categories
 

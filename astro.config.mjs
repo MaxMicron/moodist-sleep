@@ -75,8 +75,17 @@ export default defineConfig({
       registerType: 'prompt',
       workbox: {
         globPatterns: ['**/*'],
-        globIgnores: ['sounds/**', '**/node_modules/**'],
+        globIgnores: [
+          'sounds/**',
+          '**/node_modules/**',
+          'images/scene-!(cabin|kyoto|ocean).webp',
+        ],
         runtimeCaching: [
+          {
+            urlPattern: /\/images\/scene-.*\.webp$/,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'moodist-scenes-v1' },
+          },
           {
             urlPattern: /\/sounds\/.*\.(mp3|wav)$/,
             handler: 'CacheFirst',

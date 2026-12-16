@@ -3,6 +3,7 @@ import { BsSoundwave } from 'react-icons/bs/index';
 
 import { Container } from './container';
 
+import { scenes } from '@/data/scenes';
 import { count as soundCount } from '@/lib/sounds';
 
 const count = soundCount();
@@ -40,11 +41,10 @@ const count = soundCount();
       <label class="scene">
         <span>Background</span>
         <select id="scene-picker" aria-label="Background">
-          <option value="cabin">Midnight Cabin</option>
-          <option value="kyoto">Kyoto Rain</option>
-          <option value="ocean">Moonlit Ocean</option>
+          {Object.entries(scenes).map(([id, scene]) => (
+            <option value={id}>{scene.title}</option>
+          ))}
           <option value="auto">Automatic</option>
-          <option value="original">Original</option>
         </select>
       </label>
     </div>
@@ -238,10 +238,7 @@ const count = soundCount();
   @media (width <= 600px) {
     .hero {
       & .background img {
-        object-position: 56% center;
-        &#scene-image[data-scene="cabin"] { object-position: 86% center; }
-        &#scene-image[data-scene="kyoto"] { object-position: 12% center; }
-        &#scene-image[data-scene="ocean"] { object-position: 94% center; }
+        object-position: var(--scene-x, 86%) center;
       }
 
       & .wrapper {
